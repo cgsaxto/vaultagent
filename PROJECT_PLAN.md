@@ -1748,13 +1748,16 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 
 完整 redacted evidence 見 `docs/evidence/day112-114/README.md`。L1 仍維持 shadow-only，只自然累積。
 
-### Day 115–116 —— clean public-source boundary and release-candidate rehearsal（in progress）
+### Day 115–116 —— clean public-source boundary and release-candidate rehearsal（completed）
 
 > 主題：不重寫或公開 private development history；只把已通過 current/artifact audit 的 tracked tree 匯入新的 private canonical repository，並從 fresh clone 驗證 release gate。
 
 - **Day115 history boundary：**舊 GitHub repository 已改為 private development archive，push 在 canonical workspace 端停用；新 private canonical repository 以單一 audited source import 為 root，沒有舊 Git objects、PR refs、workflow history、ignored files、local config 或 build artifacts。本機舊 refs/reflog 已清除並 GC，custom current/history audit 均為 `CLEAN / 0 findings`，`git fsck` 無 unreachable object。
 - **Publication boundary：**兩個 repositories 仍為 private。舊 archive 不作第二 upstream；後續公共開發只在新 canonical repository。來源說明見 `docs/PROVENANCE.md`。真正未登入 GitHub clone 與 visibility change 固定留到 Day117–120。
 - **Safety invariants：**不讀 `.env` 或 Railway Variables、不複製三大模型金鑰；Railway rehearsal 只允許 placeholder provider settings、無 public route、無 chat/model request。L1 繼續 shadow-only 自然累積。
+- **Day116 fresh-clone gates：**新 canonical clone 的 Python 254 tests（另 deselect 12 live tests）、`pip-audit`、Node 24/npm 11 frontend install/audit/lint/typecheck/40 tests/build、actionlint、完整 history Gitleaks、wheel/sdist 與兩個 Docker image gates 全數通過。Next server-only `encryptionKey` candidate 經獨立 no-cache image 證明為每次 build 重新產生，browser static bundle 無 candidate，且不發布 prebuilt image。
+- **Railway isolated RC：**新建 empty `day116-rc`，沒有複製 production service/Variables；canonical PR branch 啟用 Wait for CI、Dockerfile builder、臨時 PostgreSQL reference 與 `/ready` healthcheck。CI 放行後 Postgres/app 均 Online，deployment Active/success，且為 Unexposed service。沒有 chat/model/L1 流量；驗收後整個 RC environment、volume 與 variables 已刪除，production 未變更。
+- **Evidence：**redacted 可重現紀錄見 `docs/evidence/day115-116/README.md`。兩個 repos 在 Day116 結束仍為 private；anonymous clone、tag/release 與 public visibility 僅能在 Day117–120 最終 gate 後執行。
 
 ---
 
