@@ -34,16 +34,9 @@ credentials are not misclassified as personal email, safe example domains
 remain usable, current/history scope differs correctly, PNG/risky-file
 findings work, and both tracked and artifact symlinks are not followed.
 
-GitHub evidence:
-
-- PR [#12](https://github.com/lduo8438-max/vaultagent/pull/12), squash commit
-  `5baa94121484d86d5d3737619ca4c642ad2588e9`;
-- [PR CI run 30411945415](https://github.com/lduo8438-max/vaultagent/actions/runs/30411945415),
-  successful; and
-- [main CI run 30412088120](https://github.com/lduo8438-max/vaultagent/actions/runs/30412088120),
-  successful.
-
-Both CI runs passed all six jobs. The staged Gitleaks scan found no leaks.
+The private development workflow passed all six CI jobs for both review and
+main. Exact private-archive PR and workflow links are intentionally not
+published. The staged Gitleaks scan found no leaks.
 
 ## Day 113: portable tree and current-tree closure
 
@@ -70,17 +63,12 @@ Local validation:
   Dockerfile checks passed; and
 - staged Gitleaks found no leaks.
 
-GitHub and Railway evidence:
+Private-archive CI and Railway evidence:
 
-- PR [#13](https://github.com/lduo8438-max/vaultagent/pull/13), squash commit
-  `0072873cb66c09db2b6e3edff28ea31a1668c364`;
-- [PR CI run 30412775832](https://github.com/lduo8438-max/vaultagent/actions/runs/30412775832),
-  successful;
-- [main CI run 30412939864](https://github.com/lduo8438-max/vaultagent/actions/runs/30412939864),
-  successful;
-- Railway backend: the #13 commit was Active and Deployment successful;
+- review and main CI both passed all six jobs;
+- Railway backend was Active and deployment successful;
 - backend `/health`: HTTP 200 with the expected content-free `status=ok`; and
-- Railway frontend: the #13 event was `Skipped — No changes to watched files`.
+- Railway frontend correctly reported `Skipped — No changes to watched files`.
 
 The exact Railway URL and project/service/deployment identifiers are retained
 outside the repository. The health request does not create a conversation,
@@ -127,18 +115,10 @@ and the current-tree audit.
 
 ## Day 114 GitHub and Railway closure
 
-GitHub evidence:
-
-- PR [#14](https://github.com/lduo8438-max/vaultagent/pull/14), squash commit
-  `59ec0d16da9899698ef7e66d0baefbccfcce9ec8`;
-- [PR CI run 30413856922](https://github.com/lduo8438-max/vaultagent/actions/runs/30413856922),
-  successful; and
-- [main CI run 30414002851](https://github.com/lduo8438-max/vaultagent/actions/runs/30414002851),
-  successful.
-
-Both runs passed Workflow integrity, Backend, Frontend, Python dependency
+The private review and main workflows passed Workflow integrity, Backend,
+Frontend, Python dependency
 audit, Secret history scan, and Docker images. GitHub's Railway status contexts
-for the #14 main commit reported both backend and frontend successful with
+reported both backend and frontend successful with
 `No deployment needed — watched paths not modified`. The unchanged backend
 health endpoint and frontend root both returned HTTP 200. These GETs did not
 submit the composer, create a conversation, call a model, or enter the L1
@@ -149,8 +129,8 @@ Variable is published in this evidence.
 
 ## Complete-history result and public-release blocker
 
-Gitleaks scanned the complete reachable history and found no secrets. The
-custom history audit at main commit `59ec0d1` remains `NOT READY`:
+Gitleaks scanned the complete reachable private-development history and found
+no secrets. The Day 114 custom history audit remained `NOT READY`:
 
 - 408 redacted finding locations;
 - 9 unique fingerprints;
@@ -162,10 +142,11 @@ custom history audit at main commit `59ec0d1` remains `NOT READY`:
 
 These are PII/infrastructure-linkability findings, not API-key findings. They
 remain reachable in historical commits even though the current tree is clean.
-Under the user-approved audit-and-block strategy, repository visibility must
-remain private. No history rewrite or credential rotation is authorized in
-this slice. Day 115–116 must decide and execute an explicitly approved history
-remediation before anonymous-clone or public-release rehearsal can pass.
+Under the user-approved audit-and-block strategy, that development repository
+remains private. Day 115 resolved the publication boundary by importing only
+the audited current tree into a new private canonical repository; the private
+history was neither rewritten nor made public. See
+[`docs/PROVENANCE.md`](../../PROVENANCE.md).
 
 L1 remains shadow-only and continues to accumulate only natural observations.
 No audit, health check, or artifact build generated cohort traffic.

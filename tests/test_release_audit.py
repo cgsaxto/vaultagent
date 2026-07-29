@@ -67,9 +67,20 @@ def test_text_findings_are_redacted() -> None:
 def test_documentation_domains_are_allowed() -> None:
     data = (
         b"owner@example.com test@example.org bot@users.noreply.github.com "
+        b"noreply@github.com "
         b"postgresql://user:password@db.internal:5432/database"
     )
     assert scan_text(data, path="test.txt", location="current") == []
+
+
+def test_only_the_official_github_committer_address_is_allowed() -> None:
+    findings = scan_text(
+        b"person@" + b"github.com",
+        path="<git-metadata>",
+        location="current",
+    )
+
+    assert [finding.rule for finding in findings] == ["email"]
 
 
 def test_labeled_deployment_identifier_is_redacted() -> None:

@@ -58,27 +58,12 @@ Docker Hub timeout; scanner failure is never converted into a pass.
   --network=none`, so the frontend source is independently built with
   `docker run --network none` before the production image build.
 
-## GitHub runs
+## Private-development GitHub runs
 
-- PR #1: <https://github.com/lduo8438-max/vaultagent/pull/1>, squash commit
-  `69df8d300dcb5d027c770d9dcb9e646ed4adc8d2`.
-- PR #1 cold and cached validation: run
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30186425729>,
-  attempts 2 and 3, both successful after explicitly deleting caches for the
-  cold attempt.
-- First `main` validation:
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30186759396>,
-  successful.
-- PR #2 Railway compatibility fix:
-  <https://github.com/lduo8438-max/vaultagent/pull/2>, squash commit
-  `4d49703d532f25ae26d84e16d28357c8e6634de2`.
-- Final PR #2 validation:
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30187236922>,
-  all six jobs successful; Docker completed in 1m25s.
-- Final `main` validation:
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30187311822>,
-  all six jobs successful from `2026-07-26T04:08:50Z` through
-  `2026-07-26T04:11:03Z`; Docker completed in 1m26s.
+The cold-cache review, cached review, Railway compatibility review, and final
+main validation all passed the same six required jobs. Exact PR, commit, and
+workflow links belong to the private development archive and are intentionally
+not published in the clean public-source repository.
 
 ## Railway deployment gate
 
@@ -95,10 +80,10 @@ The backend watches:
 - `/uv.lock`
 - `/day80_l1_shadow_observation_report.py`
 
-The backend healthcheck remains `/health`. For final commit `4d49703`, both
-services visibly remained `Waiting for CI` while GitHub run `30187311822` was
-in progress (observed at 1m36s). They switched to `Building` only after the run
-completed successfully.
+The backend healthcheck remains `/health`. Both services visibly remained
+`Waiting for CI` while the final private-development main workflow was in
+progress. They switched to `Building` only after all six jobs completed
+successfully.
 
 Final production deployments:
 
@@ -107,9 +92,7 @@ Final production deployments:
 - frontend `/`: HTTP 200.
 - backend `/health`: HTTP 200.
 
-The docs-only PR #3 (`5031f7b7c28282a6bfce87f12d0a8d43b93fed3b`)
-then passed the same six-job `main` workflow in run
-<https://github.com/lduo8438-max/vaultagent/actions/runs/30187557102>.
+The subsequent docs-only validation passed the same six-job main workflow.
 Railway marked both service events `Skipped — No changes to watched files`;
 the Active deployment IDs above remained unchanged. This confirms the watch
 paths suppress documentation-only builds without weakening CI.

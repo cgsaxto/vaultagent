@@ -64,6 +64,9 @@ _SAFE_EMAIL_DOMAINS = {
     "example.org",
     "users.noreply.github.com",
 }
+_SAFE_EMAIL_ADDRESSES = {
+    "noreply@github.com",
+}
 _RISKY_EXACT_NAMES = {".env"}
 _RISKY_SUFFIXES = {
     ".bak",
@@ -113,10 +116,11 @@ def _fingerprint(rule: str, value: bytes) -> str:
 
 def _is_safe_email(value: bytes) -> bool:
     try:
-        domain = value.decode("ascii").rsplit("@", maxsplit=1)[1].lower()
+        address = value.decode("ascii").lower()
+        domain = address.rsplit("@", maxsplit=1)[1]
     except (UnicodeDecodeError, IndexError):
         return False
-    return domain in _SAFE_EMAIL_DOMAINS
+    return address in _SAFE_EMAIL_ADDRESSES or domain in _SAFE_EMAIL_DOMAINS
 
 
 def _line_number(data: bytes, offset: int) -> int:
