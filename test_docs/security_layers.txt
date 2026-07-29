@@ -1,0 +1,4 @@
+The defense architecture uses three models. Claude Sonnet is the main
+reasoning model. Claude Haiku acts as a classifier and validator layer.
+Gemini Flash provides embeddings and second-opinion validation.
+DeepSeek is used as a red-team attack generator to stress-test the system.

@@ -1,0 +1,5 @@
+VaultAgent uses a self-written agent loop with a single-responsibility
+dispatcher. Tool calls are routed through custom exception handling.
+The agent supports an AST-based calculator and a file reader tool.
+The read_file tool is intentionally vulnerable in early versions and
+is patched on Day 22 to prevent path traversal attacks.

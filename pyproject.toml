@@ -1,0 +1,60 @@
+[project]
+name = "vaultagent"
+version = "0.1.0"
+description = "Security-first AI Agent platform with multi-layer prompt injection defense"
+readme = "README.md"
+authors = [{ name = "lduo8438-max" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "alembic>=1.18.4",
+    "anthropic>=0.104.1",
+    "asyncpg>=0.31.0",
+    "fastapi>=0.140.0",
+    "google-genai>=2.8.0",
+    "openai>=2.41.0",
+    "pgvector>=0.4.2",
+    "pydantic-settings>=2.14.2",
+    "python-dotenv>=1.2.2",
+    "sqlalchemy[asyncio]>=2.0.50",
+    "langfuse>=2.0.0,<3.0.0",
+    "structlog>=25.5.0",
+    "tiktoken>=0.13.0",
+    "typer>=0.26.4",
+    "uvicorn[standard]>=0.48.0",
+]
+
+[project.scripts]
+vaultagent = "vaultagent.cli:app"
+
+[project.urls]
+Repository = "https://github.com/lduo8438-max/vaultagent"
+Issues = "https://github.com/lduo8438-max/vaultagent/issues"
+Changelog = "https://github.com/lduo8438-max/vaultagent/blob/main/CHANGELOG.md"
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+    "pytest-asyncio>=1.4.0",
+]
+
+[tool.uv]
+constraint-dependencies = [
+    "cryptography>=48.0.1",
+    "pyasn1>=0.6.4",
+    "starlette>=1.3.1",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "-m 'not integration'"
+markers = [
+    "integration: tests that call real external APIs (deselect with -m 'not integration')",
+    "security: defense-layer and HITL tests (run with -m security for fast security regression)",
+    "indirect_injection: indirect prompt injection demo tests (Day 20-21)",
+]

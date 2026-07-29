@@ -1,0 +1,330 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  NODE_VERSION: "24.18.0"
+  PIP_AUDIT_VERSION: "2.10.1"
+  PYTHON_VERSION: "3.11"
+  UV_VERSION: "0.11.16"
+
+jobs:
+  workflow-integrity:
+    name: Workflow integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pull actionlint image
+        run: |
+          for attempt in 1 2 3; do
+            if docker pull "${ACTIONLINT_IMAGE}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+
+      - name: Lint GitHub Actions workflows
+        run: >-
+          docker run --rm
+          --pull=never
+          --network none
+          --read-only
+          --cap-drop all
+          --security-opt no-new-privileges
+          --volume "${GITHUB_WORKSPACE}/.github/workflows:/workflows:ro"
+          "${ACTIONLINT_IMAGE}"
+          -color
+          /workflows/ci.yml
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANTHROPIC_API_KEY: ci-placeholder-not-a-secret
+      APP_ENV: test
+      DATABASE_URL: postgresql+asyncpg://ci@127.0.0.1:5432/vaultagent_ci
+      DB_ECHO: "false"
+      DEEPSEEK_API_KEY: ci-placeholder-not-a-secret
+      GEMINI_API_KEY: ci-placeholder-not-a-secret
+      LANGFUSE_ENABLED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Verify toolchain
+        run: |
+          python --version
+          uv --version | grep -Eq "^uv ${UV_VERSION}( |$)"
+
+      - name: Verify lockfile
+        run: uv lock --check
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Run backend tests
+        run: uv run pytest -q
+
+      - name: Compile Python sources
+        run: >-
+          uv run python -m compileall -q
+          src alembic day80_l1_shadow_observation_report.py
+
+      - name: Verify report entry point
+        run: uv run python day80_l1_shadow_observation_report.py --help
+
+      - name: Confirm lockfile stayed unchanged
+        run: git diff --exit-code -- uv.lock
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_BASE: https://backend.invalid
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Verify toolchain
+        run: |
+          test "$(node --version)" = "v${NODE_VERSION}"
+          test "$(npm --version)" = "11.16.0"
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify dependency tree
+        run: npm ls --all
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=low
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Confirm lockfile stayed unchanged
+        run: git diff --exit-code -- package-lock.json
+
+  secrets:
+    name: Secret history scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out complete history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Audit current public exposure
+        run: python3 scripts/audit_public_release.py current
+
+      - name: Pull Gitleaks image
+        run: |
+          for attempt in 1 2 3; do
+            if docker pull "${GITLEAKS_IMAGE}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+
+      - name: Scan complete Git history
+        run: >-
+          docker run --rm
+          --pull=never
+          --network none
+          --read-only
+          --cap-drop all
+          --security-opt no-new-privileges
+          --volume "${GITHUB_WORKSPACE}:/repo:ro"
+          "${GITLEAKS_IMAGE}"
+          git
+          --log-opts=--all
+          /repo
+          --no-banner
+          --redact
+          --exit-code=1
+
+  python-audit:
+    name: Python dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Export locked production dependencies
+        run: >-
+          uv export
+          --frozen
+          --no-dev
+          --no-emit-project
+          --format requirements.txt
+          --output-file "${RUNNER_TEMP}/requirements.txt"
+
+      - name: Audit Python dependencies
+        run: >-
+          uv tool run
+          --python "${PYTHON_VERSION}"
+          --from "pip-audit==${PIP_AUDIT_VERSION}"
+          pip-audit
+          --strict
+          --disable-pip
+          --require-hashes
+          --vulnerability-service pypi
+          --progress-spinner off
+          --requirement "${RUNNER_TEMP}/requirements.txt"
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs:
+      - workflow-integrity
+      - backend
+      - frontend
+      - python-audit
+      - secrets
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check backend Dockerfile
+        run: docker build --check --file Dockerfile .
+
+      - name: Check frontend Dockerfile
+        run: docker build --check --file frontend/Dockerfile frontend
+
+      - name: Build backend image
+        run: docker build --tag vaultagent-backend:ci --file Dockerfile .
+
+      - name: Prime frontend dependency layer
+        run: >-
+          docker build
+          --target deps
+          --tag vaultagent-frontend-deps:ci
+          --file frontend/Dockerfile
+          frontend
+
+      - name: Verify frontend source builds offline
+        run: |
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop all \
+            --security-opt no-new-privileges \
+            --tmpfs /work:rw,exec,nosuid,nodev,size=2g \
+            --tmpfs /tmp:rw,exec,nosuid,nodev,size=256m \
+            --volume "${GITHUB_WORKSPACE}/frontend:/source:ro" \
+            --env NEXT_PUBLIC_API_BASE=https://backend.invalid \
+            --env NEXT_TELEMETRY_DISABLED=1 \
+            vaultagent-frontend-deps:ci \
+            sh -ceu '
+              tar -C /source \
+                --exclude="./node_modules" \
+                --exclude="./.next" \
+                --exclude="./.env*" \
+                -cf - . | tar -C /work -xf -
+              cp -a /app/node_modules /work/node_modules
+              cd /work
+              npm run build
+            '
+
+      - name: Build frontend image
+        run: >-
+          docker build
+          --build-arg NEXT_PUBLIC_API_BASE=https://backend.invalid
+          --tag vaultagent-frontend:ci
+          --file frontend/Dockerfile
+          frontend
+
+      - name: Verify backend runtime
+        run: |
+          docker run --rm --entrypoint python vaultagent-backend:ci --version
+          test "$(docker image inspect --format '{{.Config.User}}' vaultagent-backend:ci)" = "vaultagent"
+
+      - name: Verify frontend runtime
+        run: |
+          test "$(docker run --rm --entrypoint node vaultagent-frontend:ci --version)" = "v${NODE_VERSION}"
+          test "$(docker image inspect --format '{{.Config.User}}' vaultagent-frontend:ci)" = "nextjs"

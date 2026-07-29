@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to VaultAgent will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project intends to follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html) from its first public
+release.
+
+## [Unreleased]
+
+### Added
+
+- Three-layer agent security architecture: L1 input classification, L2
+  tool-output auditing, and L3 rule plus cross-model output verification.
+- Capability-based tool permissions and a fenced human-in-the-loop approval
+  state machine.
+- Next.js chat UI with distinct blocked, retracted, and verifier-degraded
+  security-terminal states.
+- Trace-independent security and token-usage events, canonical L1 shadow
+  readiness reporting, and Railway deployment evidence.
+- Deterministic GitHub CI for backend, frontend, dependency audits, complete
+  Git-history secret scanning, workflow validation, and Docker images.
+- Apache-2.0 licensing, security reporting policy, and contribution guidance.
+
+### Changed
+
+- Frontend runtime moved to pinned Node 24, Next.js 16, and React 19.
+- Backend and frontend runtime images run as dedicated non-root users.
+- Railway waits for successful GitHub CI and uses service-specific watch paths.
+- SQL echo defaults off, dependency lifecycle scripts default off, and local
+  tracing is explicitly opt-in for integration runs.
+
+### Security
+
+- Streaming security-terminal events now settle immediately, cancel the reader,
+  retract untrusted text, and ignore all post-terminal events.
+- Dependency advisories identified during release preparation were remediated;
+  current npm and Python audit gates fail on new known vulnerabilities.
+- Docker build contexts exclude `.env*`; CI and pre-commit scanning redact
+  findings and fail closed.
+- L1 remains shadow-only. It must not be represented as enforcing live traffic
+  until the documented natural-cohort and human-review gates are met.
+
+[Unreleased]: https://github.com/lduo8438-max/vaultagent/commits/main
