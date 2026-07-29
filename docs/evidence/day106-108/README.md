@@ -97,31 +97,19 @@ Registry and vulnerability queries disclosed dependency names, locked
 versions, and package hashes only. No source code, `.env`, model key, npm
 credential, or Railway Variable was sent to a registry or audit service.
 
-## GitHub validation
+## Private-development GitHub validation
 
-- PR #5:
-  <https://github.com/lduo8438-max/vaultagent/pull/5>
-- Source commit: `91348840a7fb1feaa1e683661744fea3f6f7bb9b`
-- Squash merge on `main`:
-  `78075a970bfcb1cd0e4fb988c1ae7dcb5b2d0209`
-- PR CI:
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30342152793>,
-  successful from `2026-07-28T08:22:51Z` through
-  `2026-07-28T08:25:23Z`.
-- `main` CI:
-  <https://github.com/lduo8438-max/vaultagent/actions/runs/30342408561>,
-  successful from `2026-07-28T08:26:39Z` through
-  `2026-07-28T08:29:05Z`.
-
-Both runs passed all six jobs: Workflow integrity, Backend, Frontend, Python
+The review and main workflows passed all six jobs: Workflow integrity, Backend, Frontend, Python
 dependency audit, Secret history scan, and Docker images.
+Exact PR, commit, and workflow links remain in the private development archive
+and are intentionally not published.
 
 ## Railway deployment evidence
 
 The governance change matched both services' established watch paths because
 it changed frontend package metadata and backend package/Docker metadata.
-During `main` run `30342408561`, both services visibly remained
-`Waiting for CI`. They switched to `Building` only after all six jobs passed.
+During the main workflow, both services visibly remained `Waiting for CI`.
+They switched to `Building` only after all six jobs passed.
 
 Final production deployments:
 
@@ -135,12 +123,7 @@ The frontend check loaded the homepage only and did not submit the composer.
 The backend check called only the public health endpoint. Neither check created
 a conversation, invoked a model, or entered the L1 cohort.
 
-The evidence itself was published through docs-only PR #6:
-<https://github.com/lduo8438-max/vaultagent/pull/6>, squash commit
-`b88a0686b24a2af91e8c27bf82df88858f9e8280`. Its final `main` workflow
-<https://github.com/lduo8438-max/vaultagent/actions/runs/30343080759>
-passed all six jobs from `2026-07-28T08:36:40Z` through
-`2026-07-28T08:38:59Z`. Railway marked both service events
+The evidence-only change also passed all six jobs. Railway marked both service events
 `Skipped — No changes to watched files`; the Active deployment IDs above
 remained unchanged. This confirms that public governance documentation does
 not consume production build resources or bypass the repository-wide CI gate.

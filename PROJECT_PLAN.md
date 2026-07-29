@@ -1748,6 +1748,14 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 
 完整 redacted evidence 見 `docs/evidence/day112-114/README.md`。L1 仍維持 shadow-only，只自然累積。
 
+### Day 115–116 —— clean public-source boundary and release-candidate rehearsal（in progress）
+
+> 主題：不重寫或公開 private development history；只把已通過 current/artifact audit 的 tracked tree 匯入新的 private canonical repository，並從 fresh clone 驗證 release gate。
+
+- **Day115 history boundary：**舊 GitHub repository 已改為 private development archive，push 在 canonical workspace 端停用；新 private canonical repository 以單一 audited source import 為 root，沒有舊 Git objects、PR refs、workflow history、ignored files、local config 或 build artifacts。本機舊 refs/reflog 已清除並 GC，custom current/history audit 均為 `CLEAN / 0 findings`，`git fsck` 無 unreachable object。
+- **Publication boundary：**兩個 repositories 仍為 private。舊 archive 不作第二 upstream；後續公共開發只在新 canonical repository。來源說明見 `docs/PROVENANCE.md`。真正未登入 GitHub clone 與 visibility change 固定留到 Day117–120。
+- **Safety invariants：**不讀 `.env` 或 Railway Variables、不複製三大模型金鑰；Railway rehearsal 只允許 placeholder provider settings、無 public route、無 chat/model request。L1 繼續 shadow-only 自然累積。
+
 ---
 
 ## 附錄 A:參考資源

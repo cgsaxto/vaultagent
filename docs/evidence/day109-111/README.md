@@ -25,15 +25,8 @@ composer, invoke a model, ingest a document, or manufacture L1 cohort traffic.
 - mitigations, accepted risks, owners, and release gates; and
 - a project-specific OWASP Top 10 for LLM Applications 2025 mapping.
 
-GitHub evidence:
-
-- PR [#8](https://github.com/lduo8438-max/vaultagent/pull/8), source commit
-  `6eb4053cab5ecdc408a335b01b0a7768d8cb79eb`, squash commit
-  `837d36197ba934b50227f5c7be8ad3780afe75fe`;
-- [PR CI run 30352480485](https://github.com/lduo8438-max/vaultagent/actions/runs/30352480485),
-  successful; and
-- [main CI run 30352659772](https://github.com/lduo8438-max/vaultagent/actions/runs/30352659772),
-  successful.
+The private-development review and main workflows both passed all six required
+jobs. Exact PR, commit, and workflow links are intentionally not published.
 
 ## Day 110: safe deployment contract
 
@@ -51,18 +44,9 @@ services or printing resolved values.
 Local validation passed 218 Python tests with 12 live integration tests
 intentionally deselected. A digest-pinned staged Gitleaks scan found no leaks.
 
-GitHub evidence:
-
-- PR [#9](https://github.com/lduo8438-max/vaultagent/pull/9), source commit
-  `6c521d14b774aadb326b4f7dfdd0aa03bbb5c3fc`, squash commit
-  `8c9373e7fdad15c0b5cc7df25226f18a79aa5dfb`;
-- [PR CI run 30353194609](https://github.com/lduo8438-max/vaultagent/actions/runs/30353194609),
-  successful; and
-- [main CI run 30353400097](https://github.com/lduo8438-max/vaultagent/actions/runs/30353400097),
-  successful.
-
-Each run passed Workflow integrity, Backend, Frontend, Python dependency audit,
-Secret history scan, and Docker images.
+The private-development review and main workflows passed Workflow integrity,
+Backend, Frontend, Python dependency audit, Secret history scan, and Docker
+images. Exact PR, commit, and workflow links are intentionally not published.
 
 ## Day 111: reproducible public demo
 
@@ -88,17 +72,8 @@ Local validation:
   the production build; and
 - the staged Gitleaks scan found no leaks.
 
-GitHub evidence:
-
-- PR [#10](https://github.com/lduo8438-max/vaultagent/pull/10), source commit
-  `55cff99c3012394642125cf121764a7af418dff1`, squash commit
-  `80fcc2454e92434f5b78d049c19a7ee6befff2be`;
-- [PR CI run 30354091653](https://github.com/lduo8438-max/vaultagent/actions/runs/30354091653),
-  successful; and
-- [main CI run 30354284998](https://github.com/lduo8438-max/vaultagent/actions/runs/30354284998),
-  successful.
-
-Both runs passed all six required jobs.
+The private-development review and main workflows both passed all six required
+jobs. Exact PR, commit, and workflow links are intentionally not published.
 
 ## Railway verification
 
