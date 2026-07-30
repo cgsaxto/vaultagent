@@ -334,6 +334,7 @@ docs/
   THREAT_MODEL.md           # assets, trust boundaries, risks, release posture
   DEPLOYMENT.md             # safe Compose + Railway reference deployment
   DEMO.md                   # zero-key offline demo + maintainer release checks
+  RELEASE.md                # public-source release transaction and rollback
   SECURITY_BENCHMARK_M2.md  # Month 2 quantified benchmark report
   DAY50_RETRO.md            # Month 2 end-to-end demo findings
   MONTH1_DAILY_PLAN.md
@@ -353,6 +354,7 @@ CHANGELOG.md            # unreleased and versioned changes
 - [Threat model, trust boundaries, and accepted risks](docs/THREAT_MODEL.md)
 - [Safe local and Railway deployment guide](docs/DEPLOYMENT.md)
 - [Reproducible zero-key demo](docs/DEMO.md)
+- [Release procedure and rollback](docs/RELEASE.md)
 - [Contribution guide and required checks](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 - [Apache License 2.0](LICENSE)

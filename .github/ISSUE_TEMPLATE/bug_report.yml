@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible non-security defect
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report suspected vulnerabilities here. Use the private security
+        reporting link in the issue chooser. Never paste API keys, `.env`
+        content, production prompts, responses, logs, or personal information.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety checks
+      options:
+        - label: This is not a suspected security vulnerability.
+          required: true
+        - label: I used synthetic or redacted data and included no secrets.
+          required: true
+        - label: I searched existing issues for the same behavior.
+          required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and which documented behavior did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Provide deterministic steps using synthetic inputs.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and the pinned Python, uv, Node.js, and npm versions.
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Redacted screenshots or logs only; omit this section if unnecessary.
