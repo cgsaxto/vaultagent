@@ -1,0 +1,49 @@
+name: Feature request
+description: Propose a bounded, non-security product or developer improvement
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security vulnerabilities belong in private vulnerability reporting,
+        not a public feature request. Do not include credentials, private
+        prompts, production data, or infrastructure identifiers.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety checks
+      options:
+        - label: This request does not disclose a suspected vulnerability.
+          required: true
+        - label: This request contains no secrets or sensitive production data.
+          required: true
+        - label: I will not propose manufactured traffic to change the L1 cohort.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or maintainer problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed outcome
+      description: Describe externally visible behavior, not an implementation mandate.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and privacy impact
+      description: Note changes to trust boundaries, data flow, cost, or L1 policy.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Explain any lower-risk or smaller-scope alternatives.

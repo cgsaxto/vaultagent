@@ -1761,6 +1761,18 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 
 ---
 
+### Day 117–118 —— public release contract and private RC freeze（completed）
+
+> 主題：先把公開發佈寫成可回滾、fail-safe 的交易，再從獨立 fresh clone 重跑 release gates；Day118 只允許 private draft，不建立 tag、不改 public visibility。
+
+- **Day117 contract：**新增 `docs/RELEASE.md`，以 source-only `v0.1.0` 為唯一發佈型態，明列 canonical/archive repo 角色、private preflight、Day119–120 transaction、rollback 與完成證據。Issue/PR templates 對 security report、secret、prompt、conversation/deployment ID 與 live origin 採 fail-safe 規則；README/CONTRIBUTING 指向同一份程序。版本／license／source-only／template regression tests 共 27 passed，YAML 全部可解析。
+- **Day118 fresh clone：**RC commit 從全新 clone 安裝 locked Python/Node 依賴；Python `258 passed,12 deselected`、compile/report CLI、`pip-audit`；frontend npm tree/audit、lint/typecheck、40 tests、production build；actionlint、wheel/sdist、兩個 non-root Docker images 與 zero-key offline demo 全數通過。current/history/artifact/image audits 均無 release-blocking finding。
+- **Server-only candidate：**Next server manifest 的 framework `encryptionKey` 以兩次獨立 no-cache build 證明每次重生、source/browser-static 均不存在；值未輸出，且 source-only contract 明確禁止發布 image/build output，因此不是 public source secret。
+- **Railway aggregate：**只在 authenticated production console 執行 aggregate report，未開 Variables、未讀／輸出 conversation/deployment ID、未送 chat/model request。Day97 bounded raw 仍為 5，與 Day101 已提交基線完全相同；private manifest 的 4 筆 controlled probes 排除後仍只有 1 筆 eligible benign verdict、跨度 0 日、token coverage 1.0000。readiness 明確 **NOT READY**，L1 維持 shadow-only，不製造流量。
+- **Stop point：**Day118 結束時 canonical/archive 仍為 private；只可建立 private draft release，不能建立 tag、publish release、切 public、啟用 L1 enforce 或公布 Railway URL。完整 redacted evidence 見 `docs/evidence/day117-118/README.md`。
+
+---
+
 ## 附錄 A:參考資源
 
 ### 必讀

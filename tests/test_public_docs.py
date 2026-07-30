@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import stat
 import tomllib
@@ -19,6 +20,7 @@ PUBLIC_MARKDOWN = (
     ROOT / "docs" / "THREAT_MODEL.md",
     ROOT / "docs" / "DEPLOYMENT.md",
     ROOT / "docs" / "DEMO.md",
+    ROOT / "docs" / "RELEASE.md",
 ) + tuple(sorted((ROOT / "docs" / "evidence").glob("*/README.md")))
 MARKDOWN_LINK = re.compile(r"!?\[[^\]]*]\(([^)]+)\)")
 KEY_SHAPES = (
@@ -110,3 +112,54 @@ def test_default_python_suite_excludes_live_integrations() -> None:
 
     addopts = config["tool"]["pytest"]["ini_options"]["addopts"]
     assert "not integration" in addopts
+
+
+def test_release_metadata_is_consistent_and_source_only() -> None:
+    with (ROOT / "pyproject.toml").open("rb") as config_file:
+        python_project = tomllib.load(config_file)["project"]
+    frontend_package = json.loads(
+        (ROOT / "frontend" / "package.json").read_text(encoding="utf-8")
+    )
+    frontend_lock = json.loads(
+        (ROOT / "frontend" / "package-lock.json").read_text(encoding="utf-8")
+    )
+
+    expected_version = "0.1.0"
+    assert python_project["version"] == expected_version
+    assert frontend_package["version"] == expected_version
+    assert frontend_lock["version"] == expected_version
+    assert frontend_lock["packages"][""]["version"] == expected_version
+    assert frontend_package["private"] is True
+    assert python_project["license"] == "Apache-2.0"
+    assert (ROOT / "LICENSE").is_file()
+    assert (ROOT / "SECURITY.md").is_file()
+    assert (ROOT / "CHANGELOG.md").is_file()
+    assert (ROOT / "docs" / "PROVENANCE.md").is_file()
+
+    release = (ROOT / "docs" / "RELEASE.md").read_text(encoding="utf-8")
+    normalized_release = " ".join(release.split())
+    assert "does **not** publish to PyPI or npm" in normalized_release
+    assert "does not publish a prebuilt container image" in normalized_release
+    assert "does not publish or link" in normalized_release
+    assert "Railway" in normalized_release
+    assert "L1 remains shadow-only" in normalized_release
+    assert "## Rollback" in release
+
+
+def test_github_public_interaction_templates_fail_safe() -> None:
+    issue_root = ROOT / ".github" / "ISSUE_TEMPLATE"
+    bug = (issue_root / "bug_report.yml").read_text(encoding="utf-8")
+    feature = (issue_root / "feature_request.yml").read_text(encoding="utf-8")
+    chooser = (issue_root / "config.yml").read_text(encoding="utf-8")
+    pull_request = (
+        ROOT / ".github" / "pull_request_template.md"
+    ).read_text(encoding="utf-8")
+
+    assert "not a suspected security vulnerability" in bug
+    assert "synthetic or redacted data" in bug
+    assert "does not disclose a suspected vulnerability" in feature
+    assert "not propose manufactured traffic" in feature
+    assert "blank_issues_enabled: false" in chooser
+    assert "/security/advisories/new" in chooser
+    assert "included no secrets" in pull_request
+    assert "did not manufacture traffic" in pull_request

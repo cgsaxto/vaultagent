@@ -85,6 +85,8 @@ GitHub CI additionally runs pip-audit, a complete-history Gitleaks scan,
 the redacted current-tree release audit, workflow lint, an offline frontend
 source build, and non-root runtime checks.
 A pull request is not ready to merge until all six CI jobs pass.
+The maintainer's source-release sequence and rollback rules are documented in
+[the release procedure](docs/RELEASE.md).
 
 ## Change requirements
 
