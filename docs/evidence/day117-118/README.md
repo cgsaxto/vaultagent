@@ -105,6 +105,15 @@ was generated to increase the count.
 
 ## GitHub release gate
 
-The PR and post-merge workflow references will be added after the private
-branch passes all six required checks. Day 118 does not change repository
-visibility and permits only a private draft release without a tag.
+Private draft PR #2 ran workflow `30516750611`. All six required jobs passed:
+
+- Workflow integrity
+- Backend
+- Frontend
+- Python dependency audit
+- Secret history scan
+- Docker images
+
+This evidence update must pass the same six-job workflow before merge. Day 118
+does not change repository visibility and permits only a private draft release
+without a tag.
