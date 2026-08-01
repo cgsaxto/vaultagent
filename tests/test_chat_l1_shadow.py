@@ -176,8 +176,8 @@ async def test_chat_observation_commit_failure_is_fail_open(make_client, monkeyp
         if event.get("event") == "l1_shadow.observation_failed"
     ]
     assert len(failures) == 1
-    assert failures[0]["error"] == "observation DB unavailable"
     assert failures[0]["error_type"] == "RuntimeError"
+    assert "error" not in failures[0]
     assert not any(
         getattr(obj, "event_type", None) == "l1_shadow_observation_failed"
         for obj in sess.l1_session.added_objects

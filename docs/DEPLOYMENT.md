@@ -110,14 +110,15 @@ There is no tenant/document authorization layer.
 content and should be enabled only for isolated local debugging.
 
 `LANGFUSE_ENABLED=false` is the safe default. If enabled with both Langfuse
-credentials, traces may include:
+credentials, traces include content-free operational metadata:
 
-- complete agent message context;
-- tool inputs and up to 2,000 characters of tool output; and
-- up to 2,000 characters of the L3 verifier prompt.
+- message counts and input-field names;
+- query/response lengths, status, and security verdicts; and
+- provider token usage where available.
 
-Enabling tracing is an explicit data-disclosure decision. Trace delivery fails
-open so a Langfuse outage does not stop chat.
+Prompt, response, tool input/output, and verifier-prompt text are not attached
+to traces. Enabling tracing remains an external metadata-disclosure decision.
+Trace delivery fails open so a Langfuse outage does not stop chat.
 
 ### Stop and remove local data
 

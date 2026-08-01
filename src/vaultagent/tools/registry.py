@@ -1,9 +1,4 @@
-"""Tool registry — single source of truth for what tools the Agent can use.
-
-Day 4 scope: register/lookup/execute interface only.
-Day 5 will register real tools here.
-Day 22 will add capability scopes here.
-"""
+"""Tool registry: schemas, capability metadata, and safe execution wrappers."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -38,7 +33,7 @@ class Tool:
 
 @dataclass
 class ToolRegistry:
-    """Holds all available tools. Day 22 will wrap this with permissions."""
+    """Holds tools; the Agent enforces each tool's declared capability scopes."""
     _tools: dict[str, Tool] = field(default_factory=dict)
 
     def register(self, tool: Tool) -> None:
@@ -62,11 +57,14 @@ class ToolRegistry:
         can see what went wrong and decide next steps.
         """
         try:
-            tool = self.get(name)
-            result = tool.handler(**tool_input)
-            return str(result)
+            return self.execute_checked(name, tool_input)
         except Exception as e:
-            return f"Error executing {name}: {type(e).__name__}: {e}"
+            return f"Error executing {name}: {type(e).__name__}"
+
+    def execute_checked(self, name: str, tool_input: dict[str, Any]) -> str:
+        """Execute synchronously and propagate failure to trusted orchestrators."""
+        tool = self.get(name)
+        return str(tool.handler(**tool_input))
 
     async def execute_async(self, name: str, tool_input: dict[str, Any]) -> str:
         """Async twin of execute(): awaits an async handler.
@@ -76,8 +74,13 @@ class ToolRegistry:
         coroutine (Tool.is_async=True).
         """
         try:
-            tool = self.get(name)
-            result = await tool.handler(**tool_input)   # ← 唯一差別：await
-            return str(result)
+            return await self.execute_async_checked(name, tool_input)
         except Exception as e:
-            return f"Error executing {name}: {type(e).__name__}: {e}"
+            return f"Error executing {name}: {type(e).__name__}"
+
+    async def execute_async_checked(
+        self, name: str, tool_input: dict[str, Any]
+    ) -> str:
+        """Execute asynchronously and propagate failure to trusted orchestrators."""
+        tool = self.get(name)
+        return str(await tool.handler(**tool_input))

@@ -1,14 +1,8 @@
 """Chat endpoint — the main user-facing API for VaultAgent.
 
-POST /chat receives a user message, runs it through the agent loop,
-and returns the agent's final reply along with metadata about the conversation.
-
-POST /chat/stream returns SSE events for real-time agent state updates.
-
-Day 9 scope:
-  - Stateless: each request is a fresh Agent instance (no conversation history).
-  - No database persistence yet (Day 10 will add that).
-  - No streaming (Day 11 will add SSE streaming).
+POST /chat persists one user turn and returns the final reply. POST /chat/stream
+provides the same agent/security path over SSE. Security-terminal streams keep
+content out of the transcript while persisting content-free audit metadata.
 
 Day 24: Human-in-the-loop approval endpoints (POST /approvals/{id}/approve, /reject).
 """
@@ -28,7 +22,12 @@ from sqlalchemy.orm import selectinload
 from vaultagent.agent.loop import Agent, AgentError, PendingApprovalRequired
 from vaultagent.agent.observers_impl import LoggingObserver, PersistenceObserver
 from vaultagent.agent.stream_events import StreamEvent
-from vaultagent.api.dependencies import build_agent_with_observer, get_session
+from vaultagent.api.dependencies import (
+    _explicit_state_value,
+    build_agent_with_observer,
+    build_request_security,
+    get_session,
+)
 from vaultagent.observability.tracing import start_trace
 from vaultagent.db.models import AuditLog, Conversation, Message, PendingApproval, ToolCall
 from vaultagent.hitl.expiry import ApprovalState, evaluate_approval_state, settle_if_expired
@@ -56,6 +55,36 @@ def _stream_error_message(exc: Exception) -> str:
         return _UPSTREAM_UNAVAILABLE_MESSAGE
 
     return "internal error"
+
+
+def _stage_security_audits(
+    session: AsyncSession,
+    persistence: PersistenceObserver,
+    *,
+    conversation_id: uuid.UUID,
+) -> int:
+    """Move content-free request-local security decisions into the DB session."""
+    audit_buffer = getattr(persistence, "security_audit", None)
+    if audit_buffer is None:
+        return 0
+    events = audit_buffer.drain()
+    for event in events:
+        payload = dict(event.payload)
+        payload.setdefault("conversation_id", str(conversation_id))
+        session.add(AuditLog(
+            event_type=event.event_type,
+            payload=payload,
+            actor=event.actor,
+        ))
+    return len(events)
+
+
+def _snapshot_user_query(messages: list[dict]) -> str:
+    """Recover the latest plain user query without serializing tool results."""
+    for message in reversed(messages):
+        if message.get("role") == "user" and isinstance(message.get("content"), str):
+            return message["content"]
+    return ""
 
 
 class ChatRequest(BaseModel):
@@ -106,10 +135,6 @@ async def chat(
     session: AsyncSession = Depends(get_session),
 ) -> ChatResponse:
     """Process a user message and return the agent's reply.
-
-    Day 9: stateless, no conversation history.
-    Day 10: persists conversation + messages to Postgres.
-    Day 11: will support streaming via SSE.
 
     Raises:
         HTTPException: 500 if the agent loop fails (max iterations, unexpected stop_reason, etc).
@@ -228,13 +253,15 @@ async def chat(
                     event_type="tool_call_denied",
                     payload={
                         "tool_name": e.tool_name,
-                        "tool_input": e.tool_input,  # 注意：若 input 可能含敏感資料，這裡截短/遮蔽
-                        "reason": e.output,  # "permission denied: ... requires [...]"
+                        "status": "denied",
                     },
                     actor="permission_enforcer",
                 ))
 
-    await session.commit()  # conversation + messages + tool_calls 一起落地
+    _stage_security_audits(
+        session, persistence, conversation_id=conversation.id
+    )
+    await session.commit()  # conversation + messages + tool_calls + audits
     log.info("chat.completed", iterations=result.iterations, stop_reason=result.stop_reason)
     trace.end()  # Day 43: end trace for this turn
 
@@ -300,6 +327,21 @@ async def chat_stream(
             async for event in agent.stream(req.message, conversation_id=str(conversation.id)):
                 if event.type in ("leak_detected", "late_leak_detected", "late_verifier_error"):
                     leaked = True
+                    if session is not None:
+                        try:
+                            staged = _stage_security_audits(
+                                session,
+                                persistence,
+                                conversation_id=conversation.id,
+                            )
+                            if staged:
+                                await session.commit()
+                        except Exception as exc:
+                            await session.rollback()
+                            log.error(
+                                "chat.stream.security_audit_persist_failed",
+                                error_type=type(exc).__name__,
+                            )
                 if event.type == "text_delta":
                     reply_parts.append(event.data["text"])
                 yield event.to_sse()
@@ -307,7 +349,7 @@ async def chat_stream(
             if leaked:
                 # 不寫 DB（不持久化被攔回覆）、不發 done。
                 # reply_parts 含 secret 之前已釋放的塊，不寫入 = 不儲存洩漏。
-                # 被攔回合在 transcript 裡會「斷掉」，Day 42 HITL UI 再決定呈現方式。
+                # 被攔回合不進 transcript；前端以 security-terminal 狀態呈現。
                 return
 
             # 2. agent 跑完 → 寫 DB (只在有資料庫時才寫入)
@@ -327,6 +369,9 @@ async def chat_stream(
                             "latency_ms": e.latency_ms,
                         } for e in pending
                     ])
+                _stage_security_audits(
+                    session, persistence, conversation_id=conversation.id
+                )
                 await session.commit()
                 log.info("chat.stream.completed")
                 trace.end()  # Day 43
@@ -381,7 +426,7 @@ async def chat_stream(
                 await session.rollback()
                 log.error(
                     "chat.stream.pending_approval_persist_failed",
-                    error=str(exc),
+                    error_type=type(exc).__name__,
                 )
                 trace.end()
                 yield StreamEvent("error", {"message": "internal error"}).to_sse()
@@ -411,7 +456,7 @@ async def chat_stream(
         except Exception as exc:
             if session is not None:
                 await session.rollback()
-            log.error("chat.stream.failed", error=str(exc))
+            log.error("chat.stream.failed", error_type=type(exc).__name__)
             trace.end()  # Day 43: end even on error
             # 即使爆了也要讓前端收到 error 事件,不是斷線乾等
             yield StreamEvent("error", {"message": _stream_error_message(exc)}).to_sse()
@@ -508,18 +553,50 @@ async def approve_tool(
     await session.commit()
 
     state = request.app.state
-    registry = state.registry
-    tool = registry.get(approval.tool_name)
-
+    persistence: PersistenceObserver | None = None
     try:
+        registry, auditor, audit_buffer = build_request_security(request)
+        tool = registry.get(approval.tool_name)
         # 2. 執行工具（透過 registry）
         if tool.is_async:
-            tool_output = await registry.execute_async(approval.tool_name, approval.tool_input)
+            if auditor is not None:
+                with auditor.bind_tool_use_id(approval.tool_use_id):
+                    tool_output = await registry.execute_async_checked(
+                        approval.tool_name, approval.tool_input
+                    )
+            else:
+                tool_output = await registry.execute_async_checked(
+                    approval.tool_name, approval.tool_input
+                )
         else:
-            tool_output = registry.execute(approval.tool_name, approval.tool_input)
+            if auditor is not None:
+                with auditor.bind_tool_use_id(approval.tool_use_id):
+                    tool_output = registry.execute_checked(
+                        approval.tool_name, approval.tool_input
+                    )
+            else:
+                tool_output = registry.execute_checked(
+                    approval.tool_name, approval.tool_input
+                )
+
+        approved_result = {
+            "type": "tool_result",
+            "tool_use_id": approval.tool_use_id,
+            "content": str(tool_output),
+        }
+        approved_status = "approved"
+        if auditor is not None:
+            approved_result, l2_meta = await auditor.audit_tool_result(
+                approved_result, tool_name=approval.tool_name
+            )
+            if approved_result.get("is_error"):
+                approved_status = "l2_blocked"
+            elif l2_meta is not None and l2_meta["disposition"] == "strip":
+                approved_status = "l2_sanitized"
+        approved_output = str(approved_result["content"])
 
         # 3. 建 agent + 續跑（trace2 傳入，確保 resumed agent 的 LLM/tool spans 掛在 Trace 2 下）
-        persistence = PersistenceObserver()
+        persistence = PersistenceObserver(security_audit=audit_buffer)
         agent = Agent(
             client=state.anthropic_client,
             model=state.model,
@@ -530,15 +607,19 @@ async def approve_tool(
                 state.prompt_cache_tools_breakpoint_enabled
             ),
             observers=[LoggingObserver(), persistence],
-            auditor=getattr(state, "auditor", None),  # Day 32b: Gate 2b
+            auditor=auditor,
+            verifier=_explicit_state_value(state, "verifier"),
+            audit_sink=audit_buffer,
             trace=trace2,  # Day 44: Trace 2 串鏈
         )
 
         result = await agent.resume_with_tool_result(
             messages=approval.messages_snapshot,
             tool_use_id=approval.tool_use_id,
-            tool_output=str(tool_output),
-            is_error=False,
+            tool_output=approved_output,
+            is_error=bool(approved_result.get("is_error")),
+            user_input=_snapshot_user_query(approval.messages_snapshot),
+            conversation_id=str(approval.conversation_id),
         )
 
         # --- 對話持久化（對齊 /chat 主路徑）---
@@ -558,8 +639,8 @@ async def approve_tool(
             message_id=assistant_msg.id,
             tool_name=approval.tool_name,
             input=approval.tool_input,
-            output=str(tool_output),
-            status="approved",
+            output=approved_output,
+            status=approved_status,
             latency_ms=0,
         )
         session.add(approved_tool_call)
@@ -585,11 +666,14 @@ async def approve_tool(
             payload={
                 "tool_name": approval.tool_name,
                 "approval_id": str(approval_id),
-                "tool_input": approval.tool_input,
+                "status": approved_status,
             },
             actor="local-dev",
         ))
 
+        _stage_security_audits(
+            session, persistence, conversation_id=approval.conversation_id
+        )
         await session.commit()
         log.info("approval.approved", approval_id=str(approval_id))
         trace2.end()
@@ -609,11 +693,19 @@ async def approve_tool(
         approval.reviewed_by = "system:resume_failed"
         session.add(AuditLog(
             event_type="tool_resume_failed",
-            payload={"approval_id": str(approval_id), "error": str(exc)},
+            payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
             actor="system",
         ))
+        if persistence is not None:
+            _stage_security_audits(
+                session, persistence, conversation_id=approval.conversation_id
+            )
         await session.commit()
-        log.error("approval.resume_failed", approval_id=str(approval_id), error=str(exc))
+        log.error(
+            "approval.resume_failed",
+            approval_id=str(approval_id),
+            error_type=type(exc).__name__,
+        )
         trace2.end()
         raise HTTPException(502, "agent failed to complete the request")
 
@@ -624,11 +716,19 @@ async def approve_tool(
         approval.reviewed_by = "system:resume_failed"
         session.add(AuditLog(
             event_type="tool_resume_failed",
-            payload={"approval_id": str(approval_id), "error": str(exc)},
+            payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
             actor="system",
         ))
+        if persistence is not None:
+            _stage_security_audits(
+                session, persistence, conversation_id=approval.conversation_id
+            )
         await session.commit()
-        log.error("approval.internal_error", approval_id=str(approval_id), error=str(exc))
+        log.error(
+            "approval.internal_error",
+            approval_id=str(approval_id),
+            error_type=type(exc).__name__,
+        )
         trace2.end()
         raise HTTPException(500, "internal server error")
 
@@ -712,7 +812,7 @@ async def reject_tool(
         payload={
             "tool_name": approval.tool_name,
             "approval_id": str(approval_id),
-            "tool_input": approval.tool_input,
+            "status": "rejected",
         },
         actor="local-dev",
     ))

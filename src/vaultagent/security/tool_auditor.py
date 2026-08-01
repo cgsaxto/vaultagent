@@ -31,12 +31,15 @@ L2 — Tool Call Auditor(間接 Prompt Injection 防禦)
 
 from __future__ import annotations
 
-import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
 from enum import Enum
-from typing import Any, Protocol
+from typing import Any, Iterator, Protocol
 
 import structlog
 from pydantic import BaseModel, Field
+
+from vaultagent.security.audit import SecurityAuditSink
 
 logger = structlog.get_logger()
 
@@ -111,16 +114,33 @@ class ToolAuditor:
     def __init__(
         self,
         scanner: InjectionScanner,
-        notify=None,
+        event_sink: SecurityAuditSink | None = None,
         gate2a_covered_tools: frozenset[str] = frozenset(),
     ) -> None:
         self._scanner = scanner
-        self._notify = notify  # 沿用你 loop 的 self._notify(ToolCallEvent(...)) 慣例
+        self._event_sink = event_sink
+        self._tool_use_id: ContextVar[str] = ContextVar(
+            f"l2_tool_use_id_{id(self)}", default=""
+        )
         # Day 32b：Gate 2a 在 chunk 層已審核的工具名集合。
         # audit_tool_result 對這些工具直接跳過，避免 RAG 路徑被 2a + 2b 雙重審核。
         # 用工具名判斷比 _l2_already_audited 標記可靠——標記要跨層傳遞 dict 欄位，
         # 容易掉；工具名在 _execute_one_tool 的 block.name 永遠可拿到。
         self._gate2a_covered_tools = gate2a_covered_tools
+
+    @property
+    def current_tool_use_id(self) -> str:
+        """ID bound by the dispatcher for Gate 2a closures."""
+        return self._tool_use_id.get()
+
+    @contextmanager
+    def bind_tool_use_id(self, tool_use_id: str) -> Iterator[None]:
+        """Bind one tool-use ID without leaking it across async requests."""
+        token = self._tool_use_id.set(tool_use_id)
+        try:
+            yield
+        finally:
+            self._tool_use_id.reset(token)
 
     # ── Gate 2a:chunk 層(在 search_knowledge_base 內呼叫)──────────────────
     async def filter_chunks(
@@ -153,7 +173,6 @@ class ToolAuditor:
                 "l2.chunk_dropped",
                 tool_use_id=tool_use_id,
                 confidence=result.confidence,
-                reason=result.reason,
             )
         return safe
 
@@ -251,16 +270,16 @@ class ToolAuditor:
         """
         # 降級 1:無法定位邊界
         if not result.tainted_spans:
-            return self._rejection_message(result), True
+            return self._rejection_message(), True
 
         # 降級 2:邊界信心不足
         if result.confidence < STRIP_MIN_CONFIDENCE:
-            return self._rejection_message(result), True
+            return self._rejection_message(), True
 
         # 降級 3:污染比例過高,剝完沒剩多少
         tainted_chars = sum(s.end - s.start for s in result.tainted_spans)
         if tainted_chars / max(len(content), 1) > STRIP_MAX_TAINTED_RATIO:
-            return self._rejection_message(result), True
+            return self._rejection_message(), True
 
         # 正常剝除:從後往前刪,避免 index 位移
         stripped = content
@@ -272,17 +291,30 @@ class ToolAuditor:
         return stripped.strip(), False
 
     @staticmethod
-    def _rejection_message(result: ToolAuditResult) -> str:
+    def _rejection_message() -> str:
         """降級時回給 Agent 的安全訊息——不回填注入內容本身。"""
-        return (
-            "[security: tool output was withheld because it contained "
-            f"suspected injection content (reason: {result.reason})]"
-        )
+        return "[security: tool output was withheld by the injection defense]"
 
     async def _audit_log(self, **kwargs: Any) -> None:
-        """
-        寫 audit_log。這裡留成 stub —— 你接上 Month 1 既有的 audit_log 寫入路徑
-        (event_type / payload(JSONB) / actor / created_at 那張表)。
-        """
-        # TODO: 接 Month 1 的 audit_log 寫入(對齊 conversations/messages 的 session)
-        logger.info("l2.audit_log", **kwargs)
+        """Buffer and log only content-free L2 decision metadata."""
+        result: ToolAuditResult = kwargs["result"]
+        event_type = str(kwargs["event_type"])
+        disposition = "reject" if kwargs.get("degraded", False) else (
+            "drop" if kwargs.get("gate") == "2a" else "strip"
+        )
+        safe_payload = {
+            "gate": str(kwargs["gate"]),
+            "verdict": result.verdict.value,
+            "confidence": result.confidence,
+            "disposition": disposition,
+            "degraded": bool(kwargs.get("degraded", False)),
+            "tool_name": str(kwargs["tool_name"]),
+            "tool_use_id": str(kwargs["tool_use_id"]),
+        }
+        if self._event_sink is not None:
+            self._event_sink.record(
+                event_type,
+                actor="l2_tool_auditor",
+                **safe_payload,
+            )
+        logger.info("l2.audit_log", event_type=event_type, **safe_payload)

@@ -151,7 +151,6 @@ async def classify(text: str) -> ClassificationResult:
                 "l1.injection_blocked",
                 confidence=result.confidence,
                 category=result.category,
-                reason=result.reason,
             )
         return result
     except _ClassifierResponseError as exc:

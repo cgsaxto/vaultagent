@@ -41,7 +41,6 @@ async def observe_l1_shadow(
             "verdict": verdict.verdict.value,
             "confidence": verdict.confidence,
             "is_malicious": verdict.is_malicious,
-            "reason": verdict.reason,
             "category": verdict.category,
             "fail_closed": fail_closed,
             "failure_kind": failure_kind,
@@ -92,7 +91,6 @@ async def observe_l1_shadow(
                 log.warning(
                     "chat.classifier_shadow_flagged",
                     confidence=verdict.confidence,
-                    reason=verdict.reason,
                     category=verdict.category,
                     fail_closed=fail_closed,
                     enforced=False,
@@ -101,9 +99,8 @@ async def observe_l1_shadow(
                     event_type="injection_detected_shadow",
                     payload={
                         "conversation_id": conversation_id,
-                        "message": message[:500],
+                        "message_len": len(message),
                         "confidence": verdict.confidence,
-                        "reason": verdict.reason,
                         "category": verdict.category,
                     },
                     actor="input_classifier_shadow",
@@ -116,7 +113,6 @@ async def observe_l1_shadow(
         # or create an audit row for the failure; external logs/metrics own it.
         log.error(
             "l1_shadow.observation_failed",
-            error=str(exc),
             error_type=type(exc).__name__,
         )
         return None

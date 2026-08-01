@@ -197,7 +197,7 @@ try:
     else:
         log.warning("langfuse.disabled", reason="LANGFUSE_PUBLIC_KEY or LANGFUSE_SECRET_KEY not configured")
 except Exception as _init_exc:
-    log.warning("langfuse.init_failed", error=str(_init_exc))
+    log.warning("langfuse.init_failed", error_type=type(_init_exc).__name__)
     _langfuse_client = None
 
 
@@ -226,5 +226,5 @@ def start_trace(
         )
         return _SafeTrace(real_trace)
     except Exception as exc:
-        log.warning("langfuse.start_trace_failed", error=str(exc))
+        log.warning("langfuse.start_trace_failed", error_type=type(exc).__name__)
         return _NULL_TRACE

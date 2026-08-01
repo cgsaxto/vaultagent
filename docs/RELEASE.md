@@ -1,6 +1,6 @@
 # Release procedure
 
-Status: maintainer runbook for the first public source release
+Status: private `v0.1.0` release candidate prepared; public transaction paused
 
 VaultAgent releases source code through GitHub. The initial `v0.1.0` release
 does **not** publish to PyPI or npm, does not publish a prebuilt container
@@ -49,10 +49,11 @@ maintainer workstation paths, or Railway origins.
 
 ## Public release transaction
 
-Day 119–120 performs the following sequence without unrelated changes:
+After explicit maintainer approval to publish, perform the following sequence
+without unrelated changes:
 
 1. Update `CHANGELOG.md` from `Unreleased` to `[0.1.0] - YYYY-MM-DD`, update
-   pre-release status text, and merge the final release commit after CI.
+   pre-release status text if needed, and verify the final release commit after CI.
 2. Re-run the redacted current/history audits and verify the exact `main`
    commit that will be released.
 3. Create and push an annotated `v0.1.0` tag at that exact commit.

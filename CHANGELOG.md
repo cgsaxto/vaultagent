@@ -9,6 +9,11 @@ release.
 
 ## [Unreleased]
 
+The private release candidate is frozen. No changes are queued beyond the
+explicit public-release transaction.
+
+## [0.1.0] - 2026-08-01
+
 ### Added
 
 - Three-layer agent security architecture: L1 input classification, L2
@@ -41,5 +46,18 @@ release.
   findings and fail closed.
 - L1 remains shadow-only. It must not be represented as enforcing live traffic
   until the documented natural-cohort and human-review gates are met.
+- L2 and L3 decisions now persist through request-local, scalar-only audit
+  buffers; prompts, responses, scanner reasons, tainted snippets, and provider
+  exception bodies are excluded from security audit rows and logs.
+- Tool outputs are sanitized before model context, observer notification, and
+  database persistence, including approved HITL tools. Resumed approvals now
+  run the same L3 final-output verification as an initial turn.
+- Production retrieval now uses the configured database session factory and
+  records the real tool-use correlation ID at Gate 2a.
+- Langfuse instrumentation records lengths, field names, status, verdicts, and
+  usage rather than prompt, tool input/output, or verifier-prompt content.
+- L1 shadow rows retain content-free classification metadata and message
+  length, not user text or model-generated reasons.
 
-[Unreleased]: https://github.com/lduo8438-max/vaultagent/commits/main
+[Unreleased]: https://github.com/lduo8438-max/vaultagent/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/lduo8438-max/vaultagent/releases/tag/v0.1.0

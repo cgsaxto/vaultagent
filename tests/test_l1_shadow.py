@@ -77,7 +77,6 @@ async def test_observe_l1_shadow_writes_expected_payload(
         "verdict": verdict.value,
         "confidence": 0.91,
         "is_malicious": verdict is Verdict.MALICIOUS,
-        "reason": "fixture reason",
         "category": category,
         "fail_closed": False,
         "failure_kind": None,
@@ -96,9 +95,8 @@ async def test_observe_l1_shadow_writes_expected_payload(
         assert flagged.actor == "input_classifier_shadow"
         assert flagged.payload == {
             "conversation_id": "00000000-0000-0000-0000-000000000097",
-            "message": "test message",
+            "message_len": 12,
             "confidence": 0.91,
-            "reason": "fixture reason",
             "category": "instruction_override",
         }
 

@@ -1,8 +1,7 @@
-"""Tool package — exposes a factory for the default ToolRegistry.
+"""Default tool-registry factory, including optional DB-backed retrieval.
 
-Day 5 scope: register all three Day-5 tools.
-Later days will add more (search_knowledge_base in Day 17, etc).
-Day 32a: build_default_registry 接受可選 auditor，傳給 make_retrieve_tool 啟用 Gate 2a。
+The request-local L2 auditor is wired into retrieval for Gate 2a and into the
+agent dispatcher for Gate 2b.
 """
 from __future__ import annotations
 

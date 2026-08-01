@@ -1773,6 +1773,32 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 
 ---
 
+### Day 119–120 —— backend security closure and private release-candidate freeze（completed, publication paused）
+
+> 主題：在不讀取 `.env`／Railway Variables、不呼叫模型、不新增 cohort 流量的前提下，關閉最後一輪 backend security／persistence bypass；重跑 private release gates，但停在 tag、release publish 與 visibility change 之前。
+
+#### Gate persistence、privacy 與 request isolation
+
+- 新增 request-local `SecurityAuditBuffer`；可寫欄位採 scalar allowlist，L2/L3 只保存 verdict、stage、confidence、disposition、tool/audit correlation 等 metadata。prompt、response、tool output、scanner/verifier reason、tainted snippet、provider exception body 永遠不能進 security audit row。
+- production dependency 每 request 建新的 registry、ToolAuditor 與 audit buffer；AsyncOpenAI provider client/scanner 只共享 immutable/provider state，DeepSeek client 由 app state 擁有並在 shutdown 關閉。這同時消除跨 request audit state 風險。
+- L1 shadow observation 移除 user message 與 classifier reason；exception log 只留 type。Anthropic/L2/L3 Langfuse payload 改為 message count、field names、length、status、verdict 與 usage，不再附 message/tool/verifier prompt 原文。
+
+#### L2、retrieve 與 HITL bypass closure
+
+- Gate 2b audit 後無條件以 sanitized content 覆寫 loop local output；observer、下一輪 model context 與 `tool_calls` 因此只看得到剝除／拒絕後內容。狀態拆為 `l2_sanitized` 與 `l2_blocked`，scanner reason 不回填給 model。
+- production request registry 使用真 sessionmaker 註冊 DB-backed `retrieve`；dispatcher 透過 request-local ContextVar 綁真實 tool-use ID，Gate 2a 不再寫空 correlation ID。
+- approve path 在已 commit 的 exactly-once fence 後，以 checked execution 讓真 handler error 正確進 failed terminal；成功輸出先過 L2，再送 resume／DB。resumed final reply 共用 normal run 的 L3 fail-closed path，補上原先 approval 可繞過 L2/L3 的缺口。
+- streaming rule block、late leak 與 verifier error 在 terminal event 送出前先 commit content-free L3 audit（DB available 時）；transcript 與敏感 delta 仍不持久化，audit persistence error 也不得釋放 blocked content。
+
+#### Private gates 與停止點
+
+- 新增回歸覆蓋 Gate2a real ID、Gate2b model/observer/DB sanitization、request isolation、shared audit sink、scalar audit allowlist、stream terminal audit、HITL L2、resume L3 與 masked tool exception。完整 offline Python suite為 **269 passed,12 deselected**；compileall、report CLI、public docs/release tests、`git diff --check` 全過。
+- frontend lint/typecheck/40 tests、Node24 Docker build、network-none clean-source production build全過；Next config 明確固定 Turbopack package root，消除 parent lockfile 導致的非決定性 workspace 推斷。
+- npm audit 與 pip-audit 均 0 known vulnerability；actionlint、兩個 Docker check/build/non-root runtime、wheel/sdist custom audit + Gitleaks、backend first-party 與 frontend browser-static audit均通過。Next server-only framework `encryptionKey` candidate 仍只在不可發布的 server bundle；兩次獨立 build 為非空且不同，source/browser-static 均不存在，source-only release boundary不變。
+- 完整 redacted evidence 見 `docs/evidence/day119-120/README.md`。canonical/archive 保持 private；draft `v0.1.0` 不 publish、不加 asset；不建立 local/remote tag、不公布 Railway URL。L1 明確維持 shadow-only 且只自然累積。
+
+---
+
 ## 附錄 A:參考資源
 
 ### 必讀
