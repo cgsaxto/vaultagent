@@ -98,7 +98,32 @@ The local workstation's Node 23 runtime is outside the declared engine range,
 so frontend fresh-clone gates ran in the same pinned Node 24 container used by
 CI. No engine override or lockfile mutation was used.
 
-Remaining remote work is limited to merging only after the updated evidence
-commit passes the same six checks, confirming those checks on `main`, Railway
-read-only health/deployment validation, and final private Git/release state.
-Any failure keeps the repositories and draft release private.
+## Canonical Railway source migration
+
+After the exact RC commit and its six checks were confirmed on `main`, both
+production application services were changed from the frozen private archive
+to the canonical private repository. Railway's staged-change review showed
+exactly one change per service: the source repository. The tracked branch
+remained `main`, Wait for CI remained enabled, and no Variable, domain,
+database, volume, healthcheck, or build setting was opened or changed.
+
+Both backend and frontend then reached **Active / Deployment successful** from
+canonical commit `489193b`. A local-only probe inside the authenticated backend
+container returned `ok` from both `/health` and `/ready`. The recent runtime
+view contained health/readiness requests and no `error`, `exception`,
+`traceback`, `fatal`, or `panic` marker; a narrow scan also found no common
+credential-shaped value. No private origin, deployment/service identifier, or
+log body was copied into this record.
+
+The read-only production L1 report was rerun without sending a chat, model,
+ingestion, or synthetic request. The bounded raw count is still **5**, exactly
+matching the previously recorded baseline. Applying the unchanged private
+manifest's four controlled-probe exclusions therefore leaves **1 eligible
+benign / 1 valid verdict**, no missing conversation identifier, a zero-day
+eligible span, and attempt/readiness token coverage of `1.0000`. Readiness
+remains **NOT READY** and L1 remains shadow-only.
+
+The canonical and archive repositories remain private, the archive remains
+frozen, the `v0.1.0` release remains an unpublished draft with no assets, and
+no local or remote version tag exists. Public release is still a separate,
+explicit transaction governed by `docs/RELEASE.md`.

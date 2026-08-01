@@ -1795,6 +1795,8 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 - 新增回歸覆蓋 Gate2a real ID、Gate2b model/observer/DB sanitization、request isolation、shared audit sink、scalar audit allowlist、stream terminal audit、HITL L2、resume L3 與 masked tool exception。完整 offline Python suite為 **269 passed,12 deselected**；compileall、report CLI、public docs/release tests、`git diff --check` 全過。
 - frontend lint/typecheck/40 tests、Node24 Docker build、network-none clean-source production build全過；Next config 明確固定 Turbopack package root，消除 parent lockfile 導致的非決定性 workspace 推斷。
 - npm audit 與 pip-audit 均 0 known vulnerability；actionlint、兩個 Docker check/build/non-root runtime、wheel/sdist custom audit + Gitleaks、backend first-party 與 frontend browser-static audit均通過。Next server-only framework `encryptionKey` candidate 仍只在不可發布的 server bundle；兩次獨立 build 為非空且不同，source/browser-static 均不存在，source-only release boundary不變。
+- **Railway canonical-source closure：**backend 與 frontend 各自只把 Source Repo 從 frozen private archive 改為 canonical private repo；`main`、Wait for CI 與其他 service 設定不變，Variables 未開啟。兩個 deployment 都從 exact RC commit `489193b` 到達 Active / successful；backend container 內只連 `127.0.0.1` 的 `/health`、`/ready` 均為 `ok`，近期 runtime view 無 error/exception/traceback/fatal/panic。未輸出 origin、deployment/service ID 或 log body。
+- **最終 L1 aggregate：**部署驗收沒有送 chat/model/ingestion/synthetic request；Day97 bounded raw 仍為 5，與既有基線完全相同。套用 private manifest 的 4 筆 controlled-probe exclusions 後仍為 eligible/valid 1、benign 1、missing ID 0、跨度 0 日、attempt/readiness token coverage `1.0000`，因此 **NOT READY**、L1 shadow-only 不變。
 - 完整 redacted evidence 見 `docs/evidence/day119-120/README.md`。canonical/archive 保持 private；draft `v0.1.0` 不 publish、不加 asset；不建立 local/remote tag、不公布 Railway URL。L1 明確維持 shadow-only 且只自然累積。
 
 ---
