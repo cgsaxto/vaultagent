@@ -75,8 +75,30 @@ contract prohibits publishing server build output or container images.
 
 ## Remote gates
 
-The exact staged tree must next pass the six GitHub CI jobs, an authenticated
-fresh-clone rehearsal, Railway read-only health/deployment checks, and final Git
-state verification. Aggregate results are appended here before the private RC
-is declared complete; any failure keeps the repositories and draft release
-private.
+The exact RC commit passed all six private GitHub PR checks: Workflow
+integrity, Backend, Frontend, Secret history scan, Python dependency audit, and
+Docker images.
+
+An authenticated single-branch fresh clone then passed:
+
+- locked Python installation, **269 passed / 12 deselected**, compileall, and
+  the report CLI contract;
+- Node **24.18.0** / npm **11.16.0** locked installation, dependency tree,
+  **0 vulnerabilities**, lint, typecheck, **40 tests**, and a network-disabled
+  production build;
+- pip-audit **2.10.1** with no known vulnerabilities;
+- pinned actionlint, redacted current/history audits, complete-history
+  Gitleaks, `git fsck`, and lockfile immutability;
+- source distribution and wheel creation, followed by redacted and Gitleaks
+  scans of both unpacked artifacts; and
+- the zero-key offline demo's four mocked backend defense cases and frontend
+  parser/state/UI contract under their locked platform runtimes.
+
+The local workstation's Node 23 runtime is outside the declared engine range,
+so frontend fresh-clone gates ran in the same pinned Node 24 container used by
+CI. No engine override or lockfile mutation was used.
+
+Remaining remote work is limited to merging only after the updated evidence
+commit passes the same six checks, confirming those checks on `main`, Railway
+read-only health/deployment validation, and final private Git/release state.
+Any failure keeps the repositories and draft release private.
