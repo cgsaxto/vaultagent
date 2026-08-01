@@ -121,11 +121,15 @@ class DeepSeekInjectionScanner(InjectionScanner):
             # _call_deepseek(網路/API)與 _parse(JSON 解析)的失敗共用這支
             # except:兩者本質相同,都是「管線在產出真實判決前就斷了」,
             # 沒有下游需要區分,拆開是過度設計。
-            logger.warning("l2.scanner_failed_closed", context=context, error=str(exc))
+            logger.warning(
+                "l2.scanner_failed_closed",
+                context=context,
+                error_type=type(exc).__name__,
+            )
             return ToolAuditResult(
                 verdict=AuditVerdict.SCANNER_ERROR,
                 confidence=0.5,
-                reason=f"scanner error, failing closed: {exc}",
+                reason="scanner unavailable; failed closed",
                 tainted_spans=[],
                 tool_name="",
                 tool_use_id="",
@@ -188,7 +192,7 @@ class DeepSeekInjectionScanner(InjectionScanner):
             if idx == -1:
                 # snippet 對不上原文(LLM 改寫了引用)→ 記錄但不剝這段
                 # 整段交由 tool_auditor 的降級邏輯(信心/比例)處理
-                logger.warning("l2.snippet_not_found", snippet=snippet[:60])
+                logger.warning("l2.snippet_not_found", snippet_len=len(snippet))
                 continue
             spans.append(
                 TaintedSpan(

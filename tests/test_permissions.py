@@ -222,5 +222,5 @@ async def test_denied_tool_writes_audit_log(
     assert log.event_type == "tool_call_denied"
     assert log.actor == "permission_enforcer"
     assert log.payload["tool_name"] == "mark_sensitive_demo"
-    assert "permission denied" in log.payload["reason"]
-    assert "sensitive" in log.payload["reason"].lower()
+    assert log.payload["status"] == "denied"
+    assert set(log.payload) == {"tool_name", "status"}

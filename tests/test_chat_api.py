@@ -331,6 +331,44 @@ async def test_stream_leak_detected_no_done(make_client):
 
 
 @pytest.mark.asyncio
+async def test_stream_security_terminal_persists_content_free_audit_before_event(
+    make_client,
+):
+    """A real buffered L3 decision commits even though transcript persistence stops."""
+    from vaultagent.agent.stream_events import StreamEvent as SE
+
+    client, sess, persistence = make_client(stream_events=[
+        SE("leak_detected", {"audit_ref": "safeauditref"}),
+    ])
+    persistence.security_audit.record(
+        "l3_leak_detected",
+        actor="l3_output_verifier",
+        verdict="leak_detected",
+        leak_type="credentials",
+        confidence=1.0,
+        detection_stage="stream_rule_layer",
+        audit_ref="safeauditref",
+    )
+
+    async with client:
+        response = await client.post("/chat/stream", json={"message": "fixture"})
+
+    assert "event: leak_detected" in response.text
+    assert "event: done" not in response.text
+    rows = [
+        call.args[0]
+        for call in sess.add.call_args_list
+        if type(call.args[0]).__name__ == "AuditLog"
+    ]
+    assert [row.event_type for row in rows] == ["l3_leak_detected"]
+    assert set(rows[0].payload) == {
+        "verdict", "leak_type", "confidence", "detection_stage",
+        "audit_ref", "conversation_id",
+    }
+    sess.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_stream_late_leak_detected_no_done(make_client):
     """Contract 不變量：late_leak_detected（Gemini 事後判）之後也不發 done。"""
     from vaultagent.agent.stream_events import StreamEvent as SE
@@ -448,8 +486,8 @@ async def test_chat_stream_observation_commit_failure_is_fail_open(make_client):
         if event.get("event") == "l1_shadow.observation_failed"
     ]
     assert len(failures) == 1
-    assert failures[0]["error"] == "observation DB unavailable"
     assert failures[0]["error_type"] == "RuntimeError"
+    assert "error" not in failures[0]
     assert not any(
         getattr(obj, "event_type", None) == "l1_shadow_observation_failed"
         for obj in sess.l1_session.added_objects

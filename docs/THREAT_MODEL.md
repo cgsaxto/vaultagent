@@ -51,7 +51,7 @@ flowchart LR
     Backend -->|"user input / tool output"| DeepSeek
     Backend -->|"documents, queries, final reply"| Gemini
     Backend -->|"messages, audit and approval state"| DB
-    Backend -->|"trace content when enabled"| Langfuse
+    Backend -->|"content-free trace metadata when enabled"| Langfuse
     Backend -->|"capability + HITL fence"| Tools
     CICD -->|"tested container images"| Frontend
     CICD -->|"tested container images"| Backend
@@ -142,17 +142,20 @@ accordingly. VaultAgent makes no provider-retention guarantee.
 
 ### Application to Postgres and Langfuse
 
-Postgres stores conversations, messages, tool inputs/outputs, approvals, and
-audit data. Some L1 malicious-shadow events retain up to 500 characters of the
-message. The current schema uses the fixed identity `local-dev`; it provides no
-tenant isolation or user authorization.
+Postgres stores conversations, messages, tool inputs, sanitized tool outputs,
+approvals, and audit data. L1/L2/L3 security rows are content-free: they retain
+lengths, verdicts, categories, stages, confidence, correlation identifiers,
+failure types, and usage metadata, but not user text, scanner/verifier reasons,
+tainted snippets, or provider exception bodies. The current schema uses the
+fixed identity `local-dev`; it provides no tenant isolation or user
+authorization.
 
-When Langfuse is enabled, agent generations can include complete message
-context, tool inputs, and truncated tool outputs. The L3 Gemini trace can
-include the first 2,000 characters of the verifier prompt. Tracing fails open
-for availability, but that does not reduce the confidentiality impact of data
-successfully transmitted to Langfuse. Keep it disabled unless this disclosure
-is explicitly acceptable.
+When Langfuse is enabled, the application sends content-free trace metadata:
+message counts, input-field names, response/query lengths, status, verdicts,
+and token usage. Prompt, response, tool input/output, and verifier-prompt text
+are not attached to traces. Tracing still crosses an external trust boundary
+and fails open for availability, so operators must review Langfuse retention
+and access controls before enabling it.
 
 ### Application to tools
 
@@ -183,6 +186,10 @@ side-effect fencing; it must not be represented as an integrated mail system.
 
 - Gate 2a removes poisoned RAG chunks before they enter model context.
 - Gate 2b audits other tool outputs at the loop boundary.
+- Request-local auditors prevent cross-request audit state, and Gate 2a uses
+  the real tool-use ID supplied by the dispatcher.
+- Sanitized output is the only form sent to the next model call, observers, or
+  `tool_calls`; approved HITL output follows the same L2 path.
 - Scanner errors fail closed for the affected tool content.
 - The reported precision/recall result comes from a 15-sample corpus and is
   not statistical assurance for arbitrary content.
@@ -194,6 +201,8 @@ side-effect fencing; it must not be represented as an integrated mail system.
   query and final response, not the complete potentially polluted context.
 - Verifier failure is a distinct fail-closed state and must not be described as
   confirmed leakage.
+- Initial, streaming, and HITL-resumed replies all record content-free L3 audit
+  decisions; terminal streams persist the decision without the transcript.
 - Segmented secrets assembled across fragments remain a documented boundary;
   existing Gemini observations are limited in size.
 
@@ -230,7 +239,7 @@ Likelihood and impact are qualitative for this research MVP.
 | TM-04 | Tool misuse or approval replay (`LLM06`) | Medium / High | Capability scopes, path sandbox, committed HITL fence, terminal-state guards | API caller identity is not verified. **Tools remain demo/operator-only; no real email integration.** |
 | TM-05 | Anonymous model-cost abuse / denial of wallet (`LLM10`) | High / High if URL is public | Iteration limits and provider account budgets only | No API authentication or rate limiting. **Release blocker for publishing an interactive URL; Railway URL remains unpublished.** |
 | TM-06 | Dependency, CI, or image compromise (`LLM03`) | Low / High | Lockfiles, digest/action pins, audits, Gitleaks, non-root images, CI-before-deploy | Registry/provider compromise and zero-days remain possible. **Re-scan at release and disclose findings.** |
-| TM-07 | Trace, log, or database content exposure (`LLM02`) | Medium / High | `SecretStr`, SQL echo off, Langfuse optional, ignored `.env*` | Messages/tool data are intentionally persisted and may be traced. **Use synthetic data; restrict infrastructure access.** |
+| TM-07 | Trace, log, or database content exposure (`LLM02`) | Medium / High | `SecretStr`, SQL echo off, content-free security audit/log/trace metadata, sanitized tool output, ignored `.env*` | Conversation messages, tool inputs, approvals, and clean/sanitized tool outputs are intentionally persisted. **Use synthetic data; restrict database and provider access.** |
 | TM-08 | Poisoned or unauthorized vector content (`LLM04`, `LLM08`) | Medium / High | Operator-only ingestion, L2 chunk filtering | No document ownership or tenant ACL. **Single trusted operator only.** |
 | TM-09 | Hallucination or overreliance (`LLM09`) | High / Medium | Security gates, explicit approval for configured actions | Gates do not establish factual correctness. **No consequential decision or factual-accuracy claim.** |
 | TM-10 | Misconfiguration or credential disclosure | Medium / High | `.env*` ignores, secret scans, server-only settings, CI | Operators can still paste secrets into logs, prompts, screenshots, or public build args. **Deployment guide requires placeholder-only evidence and rotation on exposure.** |

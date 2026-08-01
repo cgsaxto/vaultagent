@@ -17,7 +17,8 @@ non-public audit references and are not expected to resolve in this
 repository. Release claims must rely on the reproducible commands and current
 public CI evidence rather than those identifiers.
 
-The repository remains private until the Day 117–120 release gates are
-complete. Public visibility is not evidence that L1 protects live traffic:
+The Day 117–120 private release-candidate gates are complete, but the canonical
+repository intentionally remains private until the maintainer explicitly
+starts the public transaction. Public visibility is not evidence that L1 protects live traffic:
 L1 remains shadow-only until the separately documented readiness policy is
 satisfied and approved by a human reviewer.

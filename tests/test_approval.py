@@ -13,7 +13,14 @@ import uuid
 from unittest.mock import MagicMock, AsyncMock
 
 from vaultagent.agent.loop import Agent, PendingApprovalRequired, AgentResult
-from vaultagent.db.models import PendingApproval
+from vaultagent.db.models import AuditLog, PendingApproval, ToolCall
+from vaultagent.security.audit import SecurityAuditBuffer
+from vaultagent.security.tool_auditor import (
+    AuditVerdict,
+    TaintedSpan,
+    ToolAuditResult,
+    ToolAuditor,
+)
 from vaultagent.tools.registry import Tool, ToolRegistry
 from vaultagent.security.permissions import Session, Scope, DEFAULT_SESSION
 from tests.conftest import make_text_response, make_tool_use_response
@@ -219,6 +226,7 @@ async def test_approve_endpoint_executes_tool_and_resumes(mock_session, monkeypa
     mock_tool.is_async = False
     mock_registry.get.return_value = mock_tool
     mock_registry.execute.return_value = "email sent"
+    mock_registry.execute_checked = mock_registry.execute
 
     mock_state = MagicMock()
     mock_state.registry = mock_registry
@@ -254,6 +262,95 @@ async def test_approve_endpoint_executes_tool_and_resumes(mock_session, monkeypa
 
     # ✅ approval 狀態更新
     assert approval.status == "approved"
+
+
+@pytest.mark.asyncio
+async def test_approve_audits_output_before_resume_and_persistence(
+    mock_session,
+    monkeypatch,
+):
+    """The HITL resume path cannot bypass L2 or persist the original tainted output."""
+    from fastapi import Request
+    import vaultagent.api.routers.chat as chat_module
+
+    taint = "APPROVAL_ATTACK_PAYLOAD"
+    raw_output = f"long clean prefix for ratio control {taint} long clean suffix"
+
+    class Scanner:
+        async def scan(self, content, *, context):
+            start = content.index(taint)
+            return ToolAuditResult(
+                verdict=AuditVerdict.INJECTION,
+                confidence=0.99,
+                reason="attacker controlled reason",
+                tainted_spans=[TaintedSpan(
+                    start=start,
+                    end=start + len(taint),
+                    snippet=taint,
+                    reason="attacker controlled reason",
+                )],
+                tool_name="",
+                tool_use_id="",
+            )
+
+    approval = PendingApproval(
+        conversation_id=uuid.uuid4(),
+        tool_name="send_email",
+        tool_input={"to": "boss@example.com"},
+        tool_use_id="toolu_approval_l2",
+        messages_snapshot=[{"role": "user", "content": "send email"}],
+        status="pending",
+    )
+    mock_session.add(approval)
+    await mock_session.flush()
+
+    registry = MagicMock()
+    registry.get.return_value = MagicMock(is_async=False)
+    registry.execute.return_value = raw_output
+    registry.execute_checked = registry.execute
+    audit_buffer = SecurityAuditBuffer()
+    auditor = ToolAuditor(Scanner(), event_sink=audit_buffer)
+    monkeypatch.setattr(
+        chat_module,
+        "build_request_security",
+        lambda _request: (registry, auditor, audit_buffer),
+    )
+
+    state = MagicMock()
+    state.anthropic_client = MagicMock()
+    state.model = "test-model"
+    state.system_prompt = "test"
+    state.prompt_cache_tools_breakpoint_enabled = False
+    request = MagicMock(spec=Request)
+    request.app.state = state
+
+    fake_agent = MagicMock()
+    fake_agent.resume_with_tool_result = AsyncMock(return_value=AgentResult(
+        reply="done", iterations=1, stop_reason="end_turn",
+    ))
+    monkeypatch.setattr(chat_module, "Agent", lambda **_kwargs: fake_agent)
+
+    await chat_module.approve_tool(approval.id, request, mock_session)
+
+    resume_kwargs = fake_agent.resume_with_tool_result.await_args.kwargs
+    assert taint not in resume_kwargs["tool_output"]
+    assert resume_kwargs["user_input"] == "send email"
+    assert resume_kwargs["conversation_id"] == str(approval.conversation_id)
+
+    rows = [call.args[0] for call in mock_session.add.call_args_list]
+    approved_calls = [row for row in rows if isinstance(row, ToolCall)]
+    assert len(approved_calls) == 1
+    assert approved_calls[0].status == "l2_sanitized"
+    assert taint not in approved_calls[0].output
+
+    l2_rows = [
+        row for row in rows
+        if isinstance(row, AuditLog)
+        and row.event_type == "indirect_injection_detected"
+    ]
+    assert len(l2_rows) == 1
+    assert taint not in str(l2_rows[0].payload)
+    assert "attacker controlled reason" not in str(l2_rows[0].payload)
 
 
 @pytest.mark.asyncio

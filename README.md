@@ -302,7 +302,7 @@ These are the current production boundaries after the deployed Day 98–100 secu
 
 **Month 3 (done) — production wiring + cost accounting.** L1 moved from disabled to production shadow observation, L3 Gemini was wired into the live path, per-layer usage attribution was closed, and the segmented-leak corpus received real Gemini observations. The independent red-team harness remains a separate research project rather than being merged into VaultAgent.
 
-**Month 4 (in progress) — deployed hardening.** Railway now hosts frontend, backend, and a self-managed `pgvector/pgvector:pg16` service. Work through Day 97 establishes prompt-cache evidence, production cost samples, trace-independent L3 usage, and a clean L1 readiness cohort boundary. Day 98–100 closed the frontend security-terminal lifecycle. Day 101–103 migrated production to pinned Node 24 / Next.js 16 / React 19 and removed the npm advisory set. Day 104–105 added deterministic GitHub CI, full dependency and history gates, non-root Docker validation, and Railway's wait-for-CI deployment gate. Day 106–108 established the Apache-2.0 and public-governance baseline. Day 109–111 added an auditable threat model, a safe deployment contract, and a zero-key reproducible demo. Day 112–114 made the current tree and release artifacts clean and portable. Day 115 moved that audited tree into a new private canonical repository with a clean public-source history; Day 116 completed fresh-clone gates and an unexposed Railway release-candidate rehearsal, then deleted the isolated environment. Day 117 defined the fail-safe public-release transaction, and Day 118 completed an independent private RC audit plus a read-only production cohort reconciliation. See [source provenance](docs/PROVENANCE.md), [Day 115–116 evidence](docs/evidence/day115-116/README.md), and [Day 117–118 evidence](docs/evidence/day117-118/README.md). Day 119–120 remains the visibility, public-verification, and release window. L1 continues to accumulate natural shadow observations only.
+**Month 4 (private release candidate complete) — deployed hardening.** Railway hosts frontend, backend, and a self-managed `pgvector/pgvector:pg16` service. Work through Day 118 established the clean public-source history, reproducible gates, and fail-safe release transaction. Day 119–120 closed the remaining backend security paths: request-isolated content-free L2/L3 audit persistence, sanitized tool-call storage, L2/L3 coverage after HITL approval, production retrieval wiring with real tool-use correlation, content-free traces/logs, and provider-client shutdown. The canonical repository and draft `v0.1.0` release remain private, with no tag or release asset, until the maintainer explicitly starts the public transaction. See [source provenance](docs/PROVENANCE.md), [release procedure](docs/RELEASE.md), and [Day 119–120 evidence](docs/evidence/day119-120/README.md). L1 continues to accumulate natural shadow observations only.
 
 ---
 
@@ -312,8 +312,8 @@ These are the current production boundaries after the deployed Day 98–100 secu
 src/vaultagent/
   agent/              # self-written agent loop + dispatcher (loop.py wires L2/L3 hooks)
   api/
-    app.py            # create_app() factory; builds the L2 ToolAuditor into app.state
-    dependencies.py   # per-request Agent construction (build_agent_with_observer)
+    app.py            # create_app() factory; owns shared provider clients
+    dependencies.py   # per-request Agent, registry, L2 auditor, and audit buffer
     routers/          # health, chat (+ stream, approvals)
   hitl/               # lazy expire mechanism for pending approvals
   observability/      # Langfuse tracing wrapper, fail-open _NullTrace

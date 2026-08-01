@@ -33,8 +33,6 @@ from vaultagent.logging_config import configure_logging
 from vaultagent.rag.gemini_client import get_gemini_client
 from vaultagent.security.deepseek_scanner import DeepSeekInjectionScanner
 from vaultagent.security.output_validator import GeminiOutputVerifier
-from vaultagent.security.tool_auditor import ToolAuditor
-from vaultagent.tools import build_default_registry
 
 # Bump this on meaningful API changes. Surfaced in the OpenAPI docs.
 API_VERSION = "0.1.0"
@@ -65,9 +63,10 @@ async def lifespan(app: FastAPI):
     Startup: build expensive, stateless objects once and store in app.state.
     Shutdown: clean up resources (close connection pools, etc).
 
-    Day 9: AsyncAnthropic client + tool registry.
+    Day 9: AsyncAnthropic client.
     Day 10: Postgres async engine + sessionmaker.
-    Day 12: will add structlog configuration here.
+    Day 119: shared provider clients; request-local registry/auditor/buffer.
+    Structured logging is configured by ``create_app`` before lifespan starts.
     """
     # --- startup: build once, reuse across all requests ---
 
@@ -110,33 +109,19 @@ async def lifespan(app: FastAPI):
     app.state.db_engine = build_engine()
     app.state.sessionmaker = build_sessionmaker(app.state.db_engine)
 
-    # Day 32b — L2 ToolAuditor（Gate 2a + 2b）
-    # 共用 L1 的 DeepSeek client（同 provider，省連線資源）。
-    # gate2a_covered_tools：retrieve 工具在 chunk 層已過 Gate 2a，
-    # Gate 2b 對它跳過，避免同一份 RAG 回傳被 DeepSeek 審兩次。
-    _deepseek_client = AsyncOpenAI(
+    # Shared L2 provider client/scanner. The request dependency constructs a
+    # fresh auditor, registry, and audit buffer so mutable state never crosses
+    # request boundaries.
+    app.state.deepseek_client = AsyncOpenAI(
         api_key=settings.deepseek_api_key.get_secret_value(),
         base_url=settings.deepseek_base_url,
     )
-    _scanner = DeepSeekInjectionScanner(_deepseek_client)
-    app.state.auditor = ToolAuditor(
-        _scanner,
-        gate2a_covered_tools=frozenset({"retrieve"}),
-    )
-
+    app.state.scanner = DeepSeekInjectionScanner(app.state.deepseek_client)
     # Day 60 — L3 GeminiOutputVerifier 接入 /chat 正式路徑。
     # client 用既有單例工廠(embedding 與 L3 共用,Day 35),不另建。
     app.state.verifier = GeminiOutputVerifier(client=get_gemini_client())
 
-    # Tool registry (Day 17+: pass session_maker to enable retrieve tool)
-    # Day 32b: pass auditor to enable Gate 2b on all tools;
-    #          Gate 2a wires in automatically when session_maker is provided.
-    # 無資料庫模式：只註冊不需要 DB 的工具；Gate 2b 仍對 read_file 等生效。
-    app.state.registry = build_default_registry(
-        session_maker=None,
-        auditor=app.state.auditor,
-        read_file_root=settings.read_file_allowed_root,
-    )
+    app.state.read_file_root = settings.read_file_allowed_root
     app.state.model = settings.anthropic_model
     app.state.system_prompt = settings.system_prompt
     app.state.prompt_cache_tools_breakpoint_enabled = (
@@ -147,6 +132,7 @@ async def lifespan(app: FastAPI):
 
     # --- shutdown: close connection pools ---
     await app.state.anthropic_client.close()
+    await app.state.deepseek_client.close()
     if app.state.db_engine is not None:
         await app.state.db_engine.dispose()
 

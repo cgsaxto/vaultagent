@@ -1,10 +1,20 @@
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = dirname(fileURLToPath(import.meta.url));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // 後端位址用環境變數，預設本機 8000。Docker 化時（Day 26）改成 service 名稱。
+  // Browser-visible backend origin; production must set an approved public origin.
   env: {
     NEXT_PUBLIC_API_BASE: process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000",
   },
-  // Day 26: standalone output for Docker
   output: "standalone",
+  // Keep Turbopack inside this package even when a parent directory contains an
+  // unrelated lockfile. This makes local, CI, Docker, and fresh-clone builds
+  // resolve the same source boundary.
+  turbopack: {
+    root: projectRoot,
+  },
 };
 export default nextConfig;

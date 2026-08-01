@@ -4,6 +4,7 @@ import structlog
 
 from vaultagent.agent.observers import ToolCallEvent
 from vaultagent.agent.stream_events import StreamEvent
+from vaultagent.security.audit import SecurityAuditBuffer
 
 logger = structlog.get_logger()
 
@@ -25,8 +26,16 @@ class LoggingObserver:
 class PersistenceObserver:
     """收到工具事件 → 緩存,稍後由 endpoint 在同一個 transaction flush 進 tool_calls 表。"""
 
-    def __init__(self) -> None:
+    def __init__(self, security_audit: SecurityAuditBuffer | None = None) -> None:
         self._pending: list[ToolCallEvent] = []
+        # SecurityAuditBuffer defines ``__len__``; an empty injected buffer is
+        # therefore falsey.  Check None explicitly so Agent and persistence
+        # always share the exact same request-local sink.
+        self.security_audit = (
+            security_audit
+            if security_audit is not None
+            else SecurityAuditBuffer()
+        )
 
     def on_tool_call(self, event: ToolCallEvent) -> None:
         self._pending.append(event)

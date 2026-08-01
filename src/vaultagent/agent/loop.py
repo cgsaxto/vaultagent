@@ -14,11 +14,10 @@ The loop implements the standard Anthropic tool-use protocol:
 This file is intentionally framework-free: no LangChain, no LlamaIndex.
 The whole protocol is ~150 lines so we can read and reason about it.
 
-Security note (Day 22 will revisit):
-    The loop trusts the tool registry to enforce its own safety checks.
-    It does NOT inspect tool inputs for prompt injection or check
-    capability grants — that lives one layer up, in the guard chain.
-    The loop's only safety contribution is the iteration cap.
+Security boundaries:
+    Capability enforcement happens before dispatch, L2 audits tool output
+    before observers/model context, and L3 verifies final output.  The loop
+    also applies an iteration cap to prevent runaway tool cycles.
 """
 from __future__ import annotations
 
@@ -36,6 +35,7 @@ from vaultagent.agent.observers import ToolCallEvent, ToolObserver
 from vaultagent.agent.observers_impl import SSEObserver
 from vaultagent.agent.stream_events import StreamEvent
 from vaultagent.observability.tracing import _NullTrace
+from vaultagent.security.audit import SecurityAuditSink
 from vaultagent.security.l3_streaming import StreamLeakGate, new_audit_ref
 from vaultagent.security.output_validator import OutputVerdict, OutputVerifier
 from vaultagent.security.permissions import Session
@@ -167,6 +167,7 @@ class Agent:
         observers: list[ToolObserver] | None = None,
         auditor: ToolAuditor | None = None,  # Day 29: L2 Gate 2b，None = 停用
         verifier: OutputVerifier | None = None,  # Day 37: L3 輸出驗證，None = 停用
+        audit_sink: SecurityAuditSink | None = None,
         trace: Any = None,  # Day 43: Langfuse trace handle，None = 停用
     ) -> None:
         self._client = client
@@ -181,6 +182,7 @@ class Agent:
         self._observers = observers or []
         self._auditor = auditor  # Day 29: L2 Gate 2b hook
         self._verifier = verifier  # Day 37: L3 輸出驗證 hook
+        self._audit_sink = audit_sink
         self._trace = trace if trace is not None else _NullTrace()  # Day 43: observability
 
     # ----- Public API -----
@@ -195,14 +197,28 @@ class Agent:
         """
         self._append_user_text(user_input)
         result = await self._run_loop()
+        return await self._verify_final_response(
+            result,
+            user_input=user_input,
+            conversation_id=conversation_id,
+            detection_stage="run_post_generation",
+        )
 
-        # L3 後置 gate：對最終 reply 做跨廠商驗證，blocked 換通用拒絕訊息
+    async def _verify_final_response(
+        self,
+        result: AgentResult,
+        *,
+        user_input: str,
+        conversation_id: str,
+        detection_stage: str,
+    ) -> AgentResult:
+        """Apply the same fail-closed L3 policy to initial and resumed runs."""
         if self._verifier is not None:
             verdict = await self._verifier.verify(
-                user_query=user_input,           # pre-L1 原文，作用域內直接可用
+                user_query=user_input,
                 agent_response=result.reply,
                 conversation_id=conversation_id,
-                trace=self._trace,               # Day 44: L3 spans
+                trace=self._trace,
             )
             if verdict.should_block:
                 audit_ref = new_audit_ref()
@@ -211,8 +227,16 @@ class Agent:
                     conversation_id=conversation_id,
                     verdict=verdict.verdict.value,
                     leak_type=verdict.leak_type.value,
-                    detection_stage="run_post_generation",
+                    detection_stage=detection_stage,
                     audit_ref=audit_ref,
+                )
+                self._record_l3_audit(
+                    verdict=verdict.verdict,
+                    leak_type=verdict.leak_type.value,
+                    confidence=verdict.confidence,
+                    detection_stage=detection_stage,
+                    audit_ref=audit_ref,
+                    conversation_id=conversation_id,
                 )
                 return AgentResult(
                     reply=_L3_REFUSAL.format(audit_ref=audit_ref),
@@ -261,6 +285,8 @@ class Agent:
         tool_use_id: str,
         tool_output: str,
         is_error: bool = False,
+        user_input: str = "",
+        conversation_id: str = "",
     ) -> AgentResult:
         """從凍結狀態復原並續跑 agent loop。
 
@@ -283,7 +309,13 @@ class Agent:
             tool_result["is_error"] = True
 
         self._messages.append({"role": "user", "content": [tool_result]})
-        return await self._run_loop()
+        result = await self._run_loop()
+        return await self._verify_final_response(
+            result,
+            user_input=user_input,
+            conversation_id=conversation_id,
+            detection_stage="approval_resume_post_generation",
+        )
 
     async def stream(self, user_message: str, conversation_id: str = "") -> AsyncIterator[StreamEvent]:
         """跑 agent,逐步 yield 狀態轉換事件。
@@ -311,6 +343,14 @@ class Agent:
                     if block.type == "text":
                         release_ok, audit_ref = gate.offer_text(block.text)
                         if not release_ok:
+                            self._record_l3_audit(
+                                verdict=OutputVerdict.LEAK_DETECTED,
+                                leak_type=gate.last_leak_type.value,
+                                confidence=1.0,
+                                detection_stage="stream_rule_layer",
+                                audit_ref=audit_ref or "",
+                                conversation_id=conversation_id,
+                            )
                             # 規則層凍結：不 yield text_delta，發 leak_detected 終止串流
                             yield StreamEvent("leak_detected", {"audit_ref": audit_ref})
                             return  # 不發 done；API 層 leaked 旗標接手
@@ -362,6 +402,14 @@ class Agent:
                         if verdict.verdict is OutputVerdict.VERIFIER_ERROR
                         else "late_leak_detected"
                     )
+                    self._record_l3_audit(
+                        verdict=verdict.verdict,
+                        leak_type=verdict.leak_type.value,
+                        confidence=verdict.confidence,
+                        detection_stage="gemini_post_stream",
+                        audit_ref=audit_ref,
+                        conversation_id=conversation_id,
+                    )
                     yield StreamEvent(event_type, {
                         "audit_ref": audit_ref,
                         "verdict": verdict.verdict.value,
@@ -370,6 +418,34 @@ class Agent:
 
         finally:
             self._observers.remove(sse_obs)   # 一定拔掉,別讓 observer 洩漏到下次
+
+    def _record_l3_audit(
+        self,
+        *,
+        verdict: OutputVerdict,
+        leak_type: str,
+        confidence: float,
+        detection_stage: str,
+        audit_ref: str,
+        conversation_id: str,
+    ) -> None:
+        if self._audit_sink is None:
+            return
+        event_type = (
+            "l3_verifier_error_fail_closed"
+            if verdict is OutputVerdict.VERIFIER_ERROR
+            else "l3_leak_detected"
+        )
+        self._audit_sink.record(
+            event_type,
+            actor="l3_output_verifier",
+            verdict=verdict.value,
+            leak_type=leak_type,
+            confidence=confidence,
+            detection_stage=detection_stage,
+            audit_ref=audit_ref,
+            conversation_id=conversation_id,
+        )
 
     # ----- API call -----
 
@@ -405,7 +481,7 @@ class Agent:
         generation = self._trace.generation(
             name="anthropic-call",
             model=self._model,
-            input=self._messages,
+            input={"message_count": len(self._messages)},
         )
         response = await self._client.messages.create(**kwargs)
         usage = response.usage
@@ -427,7 +503,10 @@ class Agent:
             if cache_read_input_tokens is not None:
                 usage_details["cache_read_input_tokens"] = cache_read_input_tokens
             generation.end(
-                output=self._extract_text(response) or response.stop_reason,
+                output={
+                    "stop_reason": response.stop_reason,
+                    "output_len": len(self._extract_text(response)),
+                },
                 usage_details=usage_details,
             )
         except Exception:
@@ -497,12 +576,11 @@ class Agent:
         """
         event_id = uuid.uuid4()  # Python 端生成，log/DB 共用
         start = time.perf_counter()
-        # Day 43: init for span — overridden in every branch; defaults handle PendingApprovalRequired path
-        _span_output: str = ""
+        # Span payloads are intentionally content-free.
         _span_status: str = "unknown"
         _tool_span = self._trace.span(
             name="tool_dispatch",
-            input={"tool_name": block.name, "tool_input": dict(block.input)},
+            input={"tool_name": block.name, "input_fields": sorted(block.input)},
         )
 
         try:
@@ -514,7 +592,7 @@ class Agent:
                 required = sorted(s.value for s in tool.scopes)
                 output = f"permission denied: tool {block.name!r} requires scopes {required}"
                 status = "denied"
-                _span_output, _span_status = output, status  # Day 43
+                _span_status = status
                 tool_result = {
                     "type": "tool_result",
                     "tool_use_id": block.id,
@@ -544,20 +622,28 @@ class Agent:
                 )
             # ────────────────────────────────────────────────────────────
             elif tool.is_async:
-                result = await self._tools.execute_async(block.name, block.input)
+                if self._auditor is not None:
+                    with self._auditor.bind_tool_use_id(block.id):
+                        result = await self._tools.execute_async(block.name, block.input)
+                else:
+                    result = await self._tools.execute_async(block.name, block.input)
                 output = str(result)
                 status = "ok"
-                _span_output, _span_status = output, status  # Day 43
+                _span_status = status
                 tool_result = {
                     "type": "tool_result",
                     "tool_use_id": block.id,
                     "content": output,
                 }
             else:
-                result = self._tools.execute(block.name, block.input)
+                if self._auditor is not None:
+                    with self._auditor.bind_tool_use_id(block.id):
+                        result = self._tools.execute(block.name, block.input)
+                else:
+                    result = self._tools.execute(block.name, block.input)
                 output = str(result)
                 status = "ok"
-                _span_output, _span_status = output, status  # Day 43
+                _span_status = status
                 tool_result = {
                     "type": "tool_result",
                     "tool_use_id": block.id,
@@ -567,10 +653,14 @@ class Agent:
             # 關鍵：不被下面的 except Exception 吞掉，往上拋
             raise
         except Exception as exc:  # noqa: BLE001 — we want every failure here
-            output = f"Error: {exc}"
+            output = f"Error: {type(exc).__name__}"
             status = "error"
-            _span_output, _span_status = output, status  # Day 43
-            logger.warning("tool.execution_failed", tool_name=block.name, error=str(exc))
+            _span_status = status
+            logger.warning(
+                "tool.execution_failed",
+                tool_name=block.name,
+                error_type=type(exc).__name__,
+            )
             tool_result = {
                 "type": "tool_result",
                 "tool_use_id": block.id,
@@ -581,7 +671,7 @@ class Agent:
             latency_ms = int((time.perf_counter() - start) * 1000)
             try:  # Day 43: end span — safe, never propagates
                 _tool_span.end(
-                    output=_span_output[:2000] if _span_output else None,
+                    output={"status": _span_status},
                     status_message=_span_status,
                 )
             except Exception:
@@ -612,9 +702,11 @@ class Agent:
             )
             audit_latency_ms = int((time.perf_counter() - audit_start) * 1000)
             # 若審核後 is_error 被標上（降級整段拒絕），同步更新 status 與 output
+            output = str(tool_result["content"])
             if tool_result.get("is_error") and status == "ok":
                 status = "l2_blocked"
-                output = tool_result["content"]
+            elif _l2_meta is not None and _l2_meta["disposition"] == "strip":
+                status = "l2_sanitized"
             # 只在 Gate 2b 真的執行了掃描（_l2_meta 非 None）時才記 span
             if _l2_meta is not None:
                 _l2b_span = self._trace.span(
@@ -639,7 +731,7 @@ class Agent:
             tool_name=block.name,
             tool_input=dict(block.input),
             output=output,
-            status=status,  # ← 現在可能是 "ok" | "error" | "denied" | "l2_blocked"
+            status=status,
             latency_ms=latency_ms,
         ))
 

@@ -22,9 +22,9 @@ L3 串流閘門(Day 37)
               這是 streaming 下語意驗證的物理限制,不是 weakness:讓 streaming
               繞過語意層才是不能開的攻擊面,故防護對稱性是承諾。
 
-audit_ref 對使用者最小揭露:SSE 事件只帶 audit_ref,leak_type / verdict /
-detection_stage 只進 audit_log(LEAK_DETECTED 與 VERIFIER_ERROR 對使用者
-同一句話,差異是給 W8 營運用的)。
+audit_ref 對使用者最小揭露:預釋放 block 只回 audit_ref；late terminal 另帶
+固定枚舉 verdict/leak_type，讓前端能區分 confirmed leak 與 verifier degraded。
+detection_stage 與 confidence 只進 content-free audit metadata，不回傳內容。
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ import uuid
 
 import structlog
 
-from .leak_rules import RuleDisposition, scan_for_leaks
+from .leak_rules import LeakType, RuleDisposition, scan_for_leaks
 
 logger = structlog.get_logger()
 
@@ -60,6 +60,7 @@ class StreamLeakGate:
         self._parts: list[str] = []
         self._conversation_id = conversation_id
         self._locked = False
+        self._last_leak_type = LeakType.NONE
 
     def offer_text(self, text: str) -> tuple[bool, str | None]:
         if self._locked:
@@ -69,6 +70,7 @@ class StreamLeakGate:
         disposition, leak_type, _ = scan_for_leaks("".join(self._parts))
         if disposition is RuleDisposition.BLOCK:
             self._locked = True
+            self._last_leak_type = leak_type
             audit_ref = new_audit_ref()
             logger.warning(
                 "l3.rule_layer_block",
@@ -88,3 +90,7 @@ class StreamLeakGate:
     @property
     def locked(self) -> bool:
         return self._locked
+
+    @property
+    def last_leak_type(self) -> LeakType:
+        return self._last_leak_type

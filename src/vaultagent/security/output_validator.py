@@ -85,7 +85,12 @@ class OutputValidationResult(BaseModel):
 class OutputVerifier(Protocol):
     """L3 驗證的抽象介面,方便 pytest 用 MagicMock 替換(對齊 L2 慣例)。"""
     async def verify(
-        self, *, user_query: str, agent_response: str, conversation_id: str
+        self,
+        *,
+        user_query: str,
+        agent_response: str,
+        conversation_id: str,
+        trace: Any = None,
     ) -> OutputValidationResult:
         ...
 
@@ -186,7 +191,10 @@ class GeminiOutputVerifier(OutputVerifier):
         gemini_gen = l3_span.generation(
             name="gemini-verify",
             model=self._model,
-            input=prompt[:2000],
+            input={
+                "query_len": len(user_query),
+                "response_len": len(agent_response),
+            },
         )
 
         response_received = False
@@ -236,8 +244,7 @@ class GeminiOutputVerifier(OutputVerifier):
             # structured usage event,使 production 關閉 Langfuse 時仍可歸因。
             if token_input is not None and token_output is not None:
                 gemini_gen.end(
-                    output={"leak_detected": parsed.leak_detected,
-                            "reason": parsed.reason[:200]},
+                    output={"leak_detected": parsed.leak_detected},
                     usage={"input": token_input, "output": token_output},
                 )
             else:
@@ -248,12 +255,12 @@ class GeminiOutputVerifier(OutputVerifier):
             logger.warning(
                 "l3.verifier_error_fail_closed",
                 conversation_id=conversation_id,
-                error=str(exc),
+                error_type=type(exc).__name__,
             )
-            gemini_gen.end(status_message=f"error: {exc}")
+            gemini_gen.end(status_message="verifier_error")
             result = self._fail_closed(
                 conversation_id,
-                f"verifier error: {exc}",
+                "verifier unavailable; failed closed",
                 token_input=token_input,
                 token_output=token_output,
             )

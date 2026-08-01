@@ -78,6 +78,7 @@ def _make_mock_request(execute_side_effect=None, execute_return="email sent") ->
         mock_registry.execute.side_effect = execute_side_effect
     else:
         mock_registry.execute.return_value = execute_return
+    mock_registry.execute_checked = mock_registry.execute
 
     mock_state = MagicMock()
     mock_state.registry = mock_registry

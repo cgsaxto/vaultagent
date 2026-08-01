@@ -251,15 +251,5 @@ def test_attack_surface_and_month2_roadmap():
     assert "Gate 2" in attack_surface["month2_fix"]["name"]
     assert "classify()" in attack_surface["month2_fix"]["reference_impl"]
 
-    # TODO Month 2 — Gate 2 implementation:
-    #
-    #   async def search_knowledge_base_with_gate2(query: str, top_k: int = 5):
-    #       chunks = await _vector_search(query, top_k)
-    #       safe_chunks = []
-    #       for chunk in chunks:
-    #           scan = await classify(chunk.content)
-    #           if scan.is_malicious:
-    #               await audit_log("indirect_injection_blocked", chunk)
-    #               continue          # ← 毒化 chunk 不進 Agent 視野
-    #           safe_chunks.append(chunk)
-    #       return safe_chunks
+    # Gate 2 is implemented by ToolAuditor.filter_chunks() for retrieval and
+    # ToolAuditor.audit_tool_result() for every other successful tool output.
