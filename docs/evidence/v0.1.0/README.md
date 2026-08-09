@@ -38,7 +38,7 @@ major upgrade was used.
 
 ## Local release gates
 
-- Python: frozen lock, **270 passed / 12 deselected**, compileall, and report
+- Python: frozen lock, **271 passed / 12 deselected**, compileall, and report
   CLI passed with `cryptography` 50.0.0.
 - Frontend: pinned Node 24.18.0/npm 11.16.0 dependency tree, audit, lint,
   typecheck, **40 tests**, and a network-disabled production build passed on
@@ -51,7 +51,36 @@ major upgrade was used.
   source-only boundary, L1 limitation, vulnerability-reporting channel, and
   fixed dependency constraints.
 
-The public transaction remains fail-safe: tag creation, release publication,
-visibility change, security settings, anonymous clone reproduction, and final
-public evidence are performed only after the publication commit passes private
-PR and `main` CI.
+## Public transaction and post-publication verification
+
+- Private PR #5 and the independent post-merge `main` run each passed all six
+  required CI jobs: Backend, Frontend, Python dependency audit, Secret history
+  scan, Workflow integrity, and Docker images.
+- Annotated tag `v0.1.0` resolves to the tested release commit. The GitHub
+  Release is published, is not a prerelease, and contains zero assets.
+- The canonical repository is public and unarchived. The frozen audit archive
+  remains private and archived. Private vulnerability reporting is enabled.
+- The active `Protect main` ruleset prohibits branch deletion and non-fast-
+  forward updates and strictly requires the six CI contexts above.
+- An unauthenticated clone with credential helpers disabled resolved the tag to
+  the tested commit. It contained only `.env.example`; current-tree,
+  complete-history, and Gitleaks scans were clean across all six reachable
+  commits. README, LICENSE, SECURITY, CONTRIBUTING, and CHANGELOG were present.
+- From that anonymous clone, frozen Python installation, **271 tests / 12
+  deselected**, compileall, and the report CLI passed. Pinned Linux/AMD64 Node
+  24.18.0/npm 11.16.0 installation, npm audit, lint, typecheck, **40 tests**, and
+  a network-disabled production build passed. Both npm audit and pip-audit
+  reported no known vulnerability.
+- The source-only boundary held: the public release exposes no Railway origin,
+  deployment/service/conversation identifier, production content, model key,
+  database credential, build output, prebuilt image, or hosted-demo link.
+
+## L1 release decision
+
+The final production-console run was aggregate-only and generated no chat,
+model, ingestion, or synthetic request. The bounded raw count remained **5**;
+therefore the previously classified four controlled probes still leave **1**
+natural eligible/valid benign verdict, zero failure, and readiness token
+coverage `1.0000`. The cohort remains below both the 500-verdict and 30-day
+policy-v1 gates, so the release decision is **NOT READY** and L1 remains
+shadow-only. No traffic was manufactured for release readiness.

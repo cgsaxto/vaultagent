@@ -1773,9 +1773,9 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 
 ---
 
-### Day 119–120 —— backend security closure and private release-candidate freeze（completed, publication paused）
+### Day 119–120 —— backend security closure and public source release（completed）
 
-> 主題：在不讀取 `.env`／Railway Variables、不呼叫模型、不新增 cohort 流量的前提下，關閉最後一輪 backend security／persistence bypass；重跑 private release gates，但停在 tag、release publish 與 visibility change 之前。
+> 主題：在不讀取 `.env`／Railway Variables、不呼叫模型、不新增 cohort 流量的前提下，關閉最後一輪 backend security／persistence bypass；完成 private release gates 後，再以 fail-safe transaction 公開 source-only `v0.1.0`。
 
 #### Gate persistence、privacy 與 request isolation
 
@@ -1797,7 +1797,9 @@ Day80 關閉的是 Day77 backlog #3/#5 的「可讀取/可彙總底座」,不是
 - npm audit 與 pip-audit 均 0 known vulnerability；actionlint、兩個 Docker check/build/non-root runtime、wheel/sdist custom audit + Gitleaks、backend first-party 與 frontend browser-static audit均通過。Next server-only framework `encryptionKey` candidate 仍只在不可發布的 server bundle；兩次獨立 build 為非空且不同，source/browser-static 均不存在，source-only release boundary不變。
 - **Railway canonical-source closure：**backend 與 frontend 各自只把 Source Repo 從 frozen private archive 改為 canonical private repo；`main`、Wait for CI 與其他 service 設定不變，Variables 未開啟。兩個 deployment 都從 exact RC commit `489193b` 到達 Active / successful；backend container 內只連 `127.0.0.1` 的 `/health`、`/ready` 均為 `ok`，近期 runtime view 無 error/exception/traceback/fatal/panic。未輸出 origin、deployment/service ID 或 log body。
 - **最終 L1 aggregate：**部署驗收沒有送 chat/model/ingestion/synthetic request；Day97 bounded raw 仍為 5，與既有基線完全相同。套用 private manifest 的 4 筆 controlled-probe exclusions 後仍為 eligible/valid 1、benign 1、missing ID 0、跨度 0 日、attempt/readiness token coverage `1.0000`，因此 **NOT READY**、L1 shadow-only 不變。
-- 完整 redacted evidence 見 `docs/evidence/day119-120/README.md`。canonical/archive 保持 private；draft `v0.1.0` 不 publish、不加 asset；不建立 local/remote tag、不公布 Railway URL。L1 明確維持 shadow-only 且只自然累積。
+- **Public release closure（2026-08-09）：**publication commit 經 private PR 與 merge 後 `main` 的六項 CI 全綠；annotated `v0.1.0` tag 與無 asset GitHub Release 完成。canonical repo 已 public，frozen audit archive 仍 private + archived；private vulnerability reporting 已啟用，active `Protect main` ruleset 禁止 deletion／non-fast-forward 並 strict require 六項 CI context。
+- **Anonymous verification：**停用 credential helper 後仍可 clone `v0.1.0`；tag 精確解析至 tested commit，公開 tree 只含 `.env.example`。current/history custom audit 與 6-commit Gitleaks 均 CLEAN；Python 271 passed／12 deselected、compile/report CLI、pip-audit，Linux/AMD64 Node24.18/npm11.16 的 npm audit/lint/typecheck/40 tests/network-none build 全過，兩個 registry audit 均為 0 known vulnerability。
+- **Final L1 aggregate：**production raw 仍為 5，代表沒有新增 release traffic；扣除既知 4 筆 controlled probes 後仍為自然 eligible/valid benign 1、failure 0、readiness token coverage 1.0000。500 筆與 30 日門檻均未達，明確 **NOT READY** 並保持 shadow-only。完整 final redacted evidence 見 `docs/evidence/v0.1.0/README.md`；公開 release 不含 Railway URL、binary asset、image 或 hosted demo link。
 
 ---
 
