@@ -1,6 +1,6 @@
 # Release procedure
 
-Status: private `v0.1.0` release candidate prepared; public transaction paused
+Release contract: public, source-only `v0.1.0`; no hosted demo or binary assets
 
 VaultAgent releases source code through GitHub. The initial `v0.1.0` release
 does **not** publish to PyPI or npm, does not publish a prebuilt container

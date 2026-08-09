@@ -7,30 +7,26 @@ high-risk production data. Please read the known limitations in the
 
 ## Supported versions
 
-Before the first public release, only the latest commit on `main` is supported.
-Once releases exist, only the latest published release is supported. Older
-releases, historical commits, forks, and locally modified deployments are not
-supported.
+Only the latest published release is supported. Historical commits, `main`,
+older releases, forks, and locally modified deployments are not supported.
 
 | Version | Supported |
 |---|---|
-| Latest published release | Yes, once available |
-| `main` | Yes, only before the first release |
+| Latest published release | Yes |
+| `main` | No |
 | Older releases or commits | No |
 
 ## Reporting a vulnerability
 
 Do not disclose an unpatched vulnerability in a public issue, discussion, pull
-request, commit, or social post. At the public launch, this repository will
-enable GitHub private vulnerability reporting. Use **Security → Advisories →
-Report a vulnerability**, or open:
+request, commit, or social post. This repository uses GitHub private
+vulnerability reporting. Use **Security → Advisories → Report a
+vulnerability**, or open:
 
 <https://github.com/lduo8438-max/vaultagent/security/advisories/new>
 
-The private reporting channel is not externally available while the repository
-is private. It becomes the sole external security-reporting channel when the
-repository is made public. VaultAgent does not publish a personal security
-email address.
+This is the sole external security-reporting channel. VaultAgent does not
+publish a personal security email address.
 
 Include:
 

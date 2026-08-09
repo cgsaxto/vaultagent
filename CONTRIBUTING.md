@@ -6,8 +6,7 @@ honest about production boundaries.
 
 ## Before opening work
 
-- Use an issue for ordinary bugs, features, and documentation proposals once
-  the repository is public.
+- Use an issue for ordinary bugs, features, and documentation proposals.
 - Do not use a public issue for a suspected vulnerability. Follow
   [SECURITY.md](SECURITY.md).
 - Keep the L1 policy unchanged unless a proposal explicitly addresses the

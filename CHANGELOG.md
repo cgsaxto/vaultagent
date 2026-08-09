@@ -9,10 +9,9 @@ release.
 
 ## [Unreleased]
 
-The private release candidate is frozen. No changes are queued beyond the
-explicit public-release transaction.
+No unreleased changes.
 
-## [0.1.0] - 2026-08-01
+## [0.1.0] - 2026-08-09
 
 ### Added
 
@@ -42,6 +41,8 @@ explicit public-release transaction.
   retract untrusted text, and ignore all post-terminal events.
 - Dependency advisories identified during release preparation were remediated;
   current npm and Python audit gates fail on new known vulnerabilities.
+- Final publication audit upgraded `cryptography` to 50.0.0 and pinned fixed
+  `brace-expansion`, `nanoid`, and PostCSS patch releases.
 - Docker build contexts exclude `.env*`; CI and pre-commit scanning redact
   findings and fail closed.
 - L1 remains shadow-only. It must not be represented as enforcing live traffic

@@ -116,7 +116,8 @@ def test_default_python_suite_excludes_live_integrations() -> None:
 
 def test_release_metadata_is_consistent_and_source_only() -> None:
     with (ROOT / "pyproject.toml").open("rb") as config_file:
-        python_project = tomllib.load(config_file)["project"]
+        python_config = tomllib.load(config_file)
+    python_project = python_config["project"]
     frontend_package = json.loads(
         (ROOT / "frontend" / "package.json").read_text(encoding="utf-8")
     )
@@ -130,6 +131,18 @@ def test_release_metadata_is_consistent_and_source_only() -> None:
     assert frontend_lock["version"] == expected_version
     assert frontend_lock["packages"][""]["version"] == expected_version
     assert frontend_package["private"] is True
+    assert "cryptography>=50.0.0" in python_config["tool"]["uv"][
+        "constraint-dependencies"
+    ]
+    assert frontend_package["devDependencies"]["postcss"] == "8.5.26"
+    assert frontend_package["overrides"]["brace-expansion"] == "5.0.9"
+    assert frontend_package["overrides"]["nanoid"] == "3.3.18"
+    assert frontend_package["overrides"]["next"]["postcss"] == "8.5.26"
+    assert frontend_lock["packages"]["node_modules/brace-expansion"][
+        "version"
+    ] == "5.0.9"
+    assert frontend_lock["packages"]["node_modules/nanoid"]["version"] == "3.3.18"
+    assert frontend_lock["packages"]["node_modules/postcss"]["version"] == "8.5.26"
     assert python_project["license"] == "Apache-2.0"
     assert (ROOT / "LICENSE").is_file()
     assert (ROOT / "SECURITY.md").is_file()
@@ -144,6 +157,24 @@ def test_release_metadata_is_consistent_and_source_only() -> None:
     assert "Railway" in normalized_release
     assert "L1 remains shadow-only" in normalized_release
     assert "## Rollback" in release
+
+
+def test_public_release_status_is_current() -> None:
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    normalized_security = " ".join(security.split())
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    release = (ROOT / "docs" / "RELEASE.md").read_text(encoding="utf-8")
+
+    assert "`v0.1.0` is the initial public, source-only release" in readme
+    assert "has not been published" not in readme
+    assert "canonical source repository is public" in readme
+    assert "private vulnerability reporting" in normalized_security
+    assert "At the public launch" not in security
+    assert "Before the first public release" not in security
+    assert "## [0.1.0] - 2026-08-09" in changelog
+    assert "No unreleased changes." in changelog
+    assert "public, source-only `v0.1.0`" in release
 
 
 def test_github_public_interaction_templates_fail_safe() -> None:

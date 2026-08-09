@@ -7,9 +7,10 @@ A security-first AI Agent platform. Self-written agent loop (no LangChain / Llam
 
 Built as a four-month MVP with a hard $30/month API budget cap. The three-gate architecture, production wiring, cost instrumentation, Railway deployment, and measurement-integrity baseline are complete. L1 deliberately remains shadow-only until its pre-committed readiness gates are met — see [Known production gaps](#known-production-gaps).
 
-**Release status:** `v0.1.0` has not been published and this repository remains
-in public-release preparation. Current code and documentation must not be
-presented as a released package until the Day 117–120 release gates complete.
+**Release status:** `v0.1.0` is the initial public, source-only release. It does
+not publish a hosted demo, package-registry artifact, prebuilt image, or the
+maintainer-funded Railway deployment. L1 remains shadow-only and must not be
+presented as protecting live traffic.
 
 ---
 
@@ -302,7 +303,7 @@ These are the current production boundaries after the deployed Day 98–100 secu
 
 **Month 3 (done) — production wiring + cost accounting.** L1 moved from disabled to production shadow observation, L3 Gemini was wired into the live path, per-layer usage attribution was closed, and the segmented-leak corpus received real Gemini observations. The independent red-team harness remains a separate research project rather than being merged into VaultAgent.
 
-**Month 4 (private release candidate complete) — deployed hardening.** Railway hosts frontend, backend, and a self-managed `pgvector/pgvector:pg16` service. Work through Day 118 established the clean public-source history, reproducible gates, and fail-safe release transaction. Day 119–120 closed the remaining backend security paths: request-isolated content-free L2/L3 audit persistence, sanitized tool-call storage, L2/L3 coverage after HITL approval, production retrieval wiring with real tool-use correlation, content-free traces/logs, and provider-client shutdown. The canonical repository and draft `v0.1.0` release remain private, with no tag or release asset, until the maintainer explicitly starts the public transaction. See [source provenance](docs/PROVENANCE.md), [release procedure](docs/RELEASE.md), and [Day 119–120 evidence](docs/evidence/day119-120/README.md). L1 continues to accumulate natural shadow observations only.
+**Month 4 (done) — deployed hardening and `v0.1.0` source release.** Railway hosts frontend, backend, and a self-managed `pgvector/pgvector:pg16` service. Work through Day 118 established the clean public-source history, reproducible gates, and fail-safe release transaction. Day 119–120 closed the remaining backend security paths: request-isolated content-free L2/L3 audit persistence, sanitized tool-call storage, L2/L3 coverage after HITL approval, production retrieval wiring with real tool-use correlation, content-free traces/logs, and provider-client shutdown. The canonical source repository is public; the frozen audit archive and maintainer-funded Railway deployment remain private, and the release contains no binary assets. See [source provenance](docs/PROVENANCE.md), [release procedure](docs/RELEASE.md), [Day 119–120 evidence](docs/evidence/day119-120/README.md), and [`v0.1.0` release evidence](docs/evidence/v0.1.0/README.md). L1 continues to accumulate natural shadow observations only.
 
 ---
 
