@@ -173,7 +173,9 @@ def test_public_release_status_is_current() -> None:
     assert "At the public launch" not in security
     assert "Before the first public release" not in security
     assert "## [0.1.0] - 2026-08-09" in changelog
-    assert "No unreleased changes." in changelog
+    assert "## [Unreleased]" in changelog
+    assert "Vercel frontend, Render Docker backend, and Neon PostgreSQL 17" in changelog
+    assert "frontend Node 24 engine range" in changelog
     assert "public, source-only `v0.1.0`" in release
 
 

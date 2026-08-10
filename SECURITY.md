@@ -68,7 +68,7 @@ The following are documented boundaries, not claims of complete protection:
   recall.
 - L2 and segmented-leak benchmarks use small controlled samples.
 - Availability and confidentiality also depend on configured model providers,
-  relays, Railway, Postgres, and operator-managed credentials.
+  relays, hosting providers, Postgres, and operator-managed credentials.
 
 A report that demonstrates impact beyond one of these documented boundaries is
 still welcome and should be submitted privately.

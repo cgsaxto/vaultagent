@@ -9,7 +9,21 @@ release.
 
 ## [Unreleased]
 
-No unreleased changes.
+### Changed
+
+- The maintainer reference deployment moved from Railway to a replaceable
+  Vercel frontend, Render Docker backend, and Neon PostgreSQL 17 + pgvector
+  database. The encrypted Railway snapshot was restored and exact table-count
+  parity was verified before its temporary database TCP proxy was removed.
+- The frontend Node 24 engine range now accepts Vercel's Node 24.15 runtime;
+  CI, development, and Docker remain pinned to Node 24.18.0.
+
+### Operations
+
+- Documented the tested point-in-time backup and PostgreSQL 17 restore
+  rehearsal, provider-independent rollback boundaries, Render free-tier cold
+  starts, and the absence of automated backup scheduling or an availability
+  SLA.
 
 ## [0.1.0] - 2026-08-09
 

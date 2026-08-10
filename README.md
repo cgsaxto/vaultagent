@@ -5,11 +5,11 @@
 
 A security-first AI Agent platform. Self-written agent loop (no LangChain / LlamaIndex / LangGraph), defense-in-depth security layers, capability-based tool permissions, human-in-the-loop approval for sensitive actions, and full audit traceability — all running in Docker.
 
-Built as a four-month MVP with a hard $30/month API budget cap. The three-gate architecture, production wiring, cost instrumentation, Railway deployment, and measurement-integrity baseline are complete. L1 deliberately remains shadow-only until its pre-committed readiness gates are met — see [Known production gaps](#known-production-gaps).
+Built as a four-month MVP with a hard $30/month API budget cap. The three-gate architecture, production wiring, cost instrumentation, portable hosted deployment, and measurement-integrity baseline are complete. L1 deliberately remains shadow-only until its pre-committed readiness gates are met — see [Known production gaps](#known-production-gaps).
 
 **Release status:** `v0.1.0` is the initial public, source-only release. It does
 not publish a hosted demo, package-registry artifact, prebuilt image, or the
-maintainer-funded Railway deployment. L1 remains shadow-only and must not be
+maintainer-controlled hosted deployment. L1 remains shadow-only and must not be
 presented as protecting live traffic.
 
 ---
@@ -199,7 +199,7 @@ The inflight TTL is measured from `fenced_at`, not `created_at`. An approval tha
 
 ## Tech stack
 
-Python, FastAPI (async throughout), Pydantic v2, SQLAlchemy 2.0, Postgres + pgvector, structlog, Docker Compose, and a Node 24 / Next.js 16 / React 19 chat UI. Local development uses Docker Compose; production runs on Railway with a self-hosted `pgvector/pgvector:pg16` database service.
+Python, FastAPI (async throughout), Pydantic v2, SQLAlchemy 2.0, Postgres + pgvector, structlog, Docker Compose, and a Node 24 / Next.js 16 / React 19 chat UI. Local development uses Docker Compose; the maintainer reference deployment uses Vercel for the frontend, Render for the Docker backend, and Neon PostgreSQL 17 + pgvector for data. The source remains self-hostable and does not require those providers.
 
 ---
 
@@ -247,7 +247,7 @@ container uses the Compose service hostname `db`.
 ### Required environment variables
 
 `.env.example` is the safe local template. The full server/build variable
-contract and Railway topology are in the
+contract and hosted topology are in the
 [deployment guide](docs/DEPLOYMENT.md). The essentials:
 
 | Variable | Required | Notes |
@@ -303,7 +303,7 @@ These are the current production boundaries after the deployed Day 98–100 secu
 
 **Month 3 (done) — production wiring + cost accounting.** L1 moved from disabled to production shadow observation, L3 Gemini was wired into the live path, per-layer usage attribution was closed, and the segmented-leak corpus received real Gemini observations. The independent red-team harness remains a separate research project rather than being merged into VaultAgent.
 
-**Month 4 (done) — deployed hardening and `v0.1.0` source release.** Railway hosts frontend, backend, and a self-managed `pgvector/pgvector:pg16` service. Work through Day 118 established the clean public-source history, reproducible gates, and fail-safe release transaction. Day 119–120 closed the remaining backend security paths: request-isolated content-free L2/L3 audit persistence, sanitized tool-call storage, L2/L3 coverage after HITL approval, production retrieval wiring with real tool-use correlation, content-free traces/logs, and provider-client shutdown. The canonical source repository is public; the frozen audit archive and maintainer-funded Railway deployment remain private, and the release contains no binary assets. See [source provenance](docs/PROVENANCE.md), [release procedure](docs/RELEASE.md), [Day 119–120 evidence](docs/evidence/day119-120/README.md), and [`v0.1.0` release evidence](docs/evidence/v0.1.0/README.md). L1 continues to accumulate natural shadow observations only.
+**Month 4 (done) — deployed hardening and `v0.1.0` source release.** Railway originally hosted the frontend, backend, and a self-managed `pgvector/pgvector:pg16` service for the Day 119–120 release validation. Work through Day 118 established the clean public-source history, reproducible gates, and fail-safe release transaction. Day 119–120 closed the remaining backend security paths: request-isolated content-free L2/L3 audit persistence, sanitized tool-call storage, L2/L3 coverage after HITL approval, production retrieval wiring with real tool-use correlation, content-free traces/logs, and provider-client shutdown. After release, the maintainer deployment was migrated to Vercel, Render, and Neon with an encrypted PostgreSQL 17 restore rehearsal and exact data-parity check, removing Railway as a runtime dependency. The canonical source repository is public; the frozen audit archive and interactive maintainer deployment remain unlisted, and the release contains no binary assets. See [source provenance](docs/PROVENANCE.md), [release procedure](docs/RELEASE.md), [Day 119–120 evidence](docs/evidence/day119-120/README.md), and [`v0.1.0` release evidence](docs/evidence/v0.1.0/README.md). L1 continues to accumulate natural shadow observations only.
 
 ---
 
@@ -333,7 +333,7 @@ tests/
 docs/
   sample.md                 # demo document for RAG
   THREAT_MODEL.md           # assets, trust boundaries, risks, release posture
-  DEPLOYMENT.md             # safe Compose + Railway reference deployment
+  DEPLOYMENT.md             # safe Compose + hosted reference deployment
   DEMO.md                   # zero-key offline demo + maintainer release checks
   RELEASE.md                # public-source release transaction and rollback
   SECURITY_BENCHMARK_M2.md  # Month 2 quantified benchmark report
@@ -353,7 +353,7 @@ CHANGELOG.md            # unreleased and versioned changes
 
 - [Security policy and private vulnerability reporting](SECURITY.md)
 - [Threat model, trust boundaries, and accepted risks](docs/THREAT_MODEL.md)
-- [Safe local and Railway deployment guide](docs/DEPLOYMENT.md)
+- [Safe local and hosted deployment guide](docs/DEPLOYMENT.md)
 - [Reproducible zero-key demo](docs/DEMO.md)
 - [Release procedure and rollback](docs/RELEASE.md)
 - [Contribution guide and required checks](CONTRIBUTING.md)
