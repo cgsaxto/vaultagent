@@ -1,21 +1,24 @@
 # VaultAgent deployment guide
 
-Status: pre-release reference
+Status: public `v0.1.0` operations reference
 
-Last verified: 2026-07-28
+Last verified: 2026-08-10
 
 ## Supported posture
 
 VaultAgent supports:
 
 - a single-operator local Docker Compose environment; and
-- a maintainer-controlled Railway reference deployment used for release
-  validation.
+- a maintainer-controlled split deployment using Vercel, Render, and Neon for
+  release validation.
 
 It does not currently provide authentication, tenant isolation, API rate
-limits, provider-budget enforcement, backups, disaster recovery, or an
-availability SLA. Do not expose the chat API as an anonymous public service.
-The maintainer's interactive Railway URL is deliberately not published.
+limits, provider-budget enforcement, an automated backup schedule, disaster
+recovery automation, or an availability SLA. A point-in-time encrypted backup
+and PostgreSQL 17 restore rehearsal were completed on 2026-08-10, but that is
+not a substitute for recurring backups. Do not expose the chat API as an
+anonymous public service. The maintainer's interactive deployment URL is
+deliberately not published.
 
 Read the [threat model](THREAT_MODEL.md) before selecting data or enabling
 observability.
@@ -73,7 +76,7 @@ migration step. Re-running `alembic upgrade head` is harmless but unnecessary.
 
 Do not publish a host-generated `frontend/.next/standalone` directory. Next.js
 records its absolute build root in server-only output. Build release and
-Railway artifacts through `frontend/Dockerfile`, whose fixed `/app` build root
+hosted artifacts through `frontend/Dockerfile`, whose fixed `/app` build root
 avoids publishing a maintainer workstation path. A source release does not
 include prebuilt container images.
 
@@ -181,43 +184,72 @@ configuration when they are intentionally needed.
 | `NEXT_PUBLIC_API_BASE` | production | Absolute public backend origin embedded in the browser bundle |
 
 Every `NEXT_PUBLIC_*` value is visible to anyone who downloads the frontend.
-Never put an API key, database credential, Railway token, Langfuse secret, or
-private internal hostname in it. Changing `NEXT_PUBLIC_API_BASE` requires a new
-frontend build; changing it only at container runtime does not rewrite an
-already built bundle.
+Never put an API key, database credential, hosting-provider token, Langfuse
+secret, or private internal hostname in it. Changing `NEXT_PUBLIC_API_BASE`
+requires a new frontend build; changing it only at container runtime does not
+rewrite an already built bundle.
 
-## Railway reference deployment
+## Hosted reference deployment
 
-The current topology uses one production environment with three services:
+The current maintainer topology deliberately separates the replaceable hosting
+layers:
 
 ```text
-frontend (Next.js) ──HTTPS/SSE──> backend (FastAPI) ──private network──> pgvector
-                                      │
-                                      ├── Anthropic
-                                      ├── DeepSeek
-                                      ├── Google Gemini
-                                      └── Langfuse (optional)
+Vercel frontend (Next.js) ──HTTPS/SSE──> Render backend (FastAPI)
+                                               │
+                                               ├── Neon Postgres + pgvector
+                                               ├── Anthropic
+                                               ├── DeepSeek
+                                               ├── Google Gemini
+                                               └── Langfuse (optional)
 ```
 
-Do not copy values out of Railway Variables into repository files or
-screenshots. Configure each secret directly in the appropriate backend or
-database service.
+The public repository does not contain the maintainer domains, project IDs,
+deployment IDs, or credentials. Configure secrets directly in the appropriate
+provider dashboard, scope each GitHub App to this repository only, and never
+copy dashboard values into repository files or screenshots.
 
-### Database service
+### Database: Neon
 
-- Use a reviewed `pgvector/pgvector:pg16` image and pin it by digest;
-  `docker-compose.yml` records the locally tested digest.
-- Attach a persistent Railway volume to the PostgreSQL data directory.
-- Keep the database on Railway's private network; do not create a public
-  database domain.
-- Generate a unique password and construct the backend `DATABASE_URL` from the
-  private hostname.
+- Use PostgreSQL 17 with the `vector` extension enabled.
+- Require TLS. For the SQLAlchemy asyncpg URL used by the backend, use the
+  `postgresql+asyncpg://` scheme and an asyncpg-compatible `ssl=require` query
+  setting.
+- Store the connection URL only as Render's server-side `DATABASE_URL`; it must
+  never be a Vercel variable or a `NEXT_PUBLIC_*` value.
+- Keep a direct Neon connection string available only for migrations, backup,
+  and recovery. Do not place it in shell history, logs, screenshots, or Git.
 
-This project does not yet define automated backups or a tested restore
-procedure. Do not represent the Railway database as durable production storage
-with recovery guarantees.
+The Railway-to-Neon migration was verified on 2026-08-10 by matching the
+`vector` extension, Alembic revision, and exact row counts for all six
+application tables. The source Railway database was checked again after
+cutover and had not changed since the encrypted backup. No destructive replay
+was performed after parity was established.
 
-### Backend service
+### Backup and restore posture
+
+The verified point-in-time backup contains a PostgreSQL custom-format dump,
+schema and row-count manifests, checksums, an L1 cohort report, configuration
+inventory, and Git recovery artifacts. The archive is symmetrically encrypted;
+its recovery key is stored separately. Plaintext staging and temporary database
+connection files were removed after verification.
+
+Use PostgreSQL 17 or newer tooling for this dump format. Before retiring or
+losing access to any database provider:
+
+1. stop or redirect writers;
+2. create a fresh custom-format `pg_dump`;
+3. record extension, Alembic, and exact table-count manifests;
+4. verify checksums before encryption;
+5. restore into an isolated PostgreSQL 17 + pgvector database;
+6. compare schema state and exact counts; and
+7. remove every plaintext staging file and temporary public database endpoint.
+
+The 2026-08-10 rehearsal proves that snapshot is restorable. It does not create
+continuous recovery, a retention policy, or an SLA. Schedule and independently
+test recurring backups before treating this as durable production storage.
+
+### Backend: Render
 
 - Build context: repository root.
 - Dockerfile: `/Dockerfile`.
@@ -232,31 +264,34 @@ The entrypoint applies migrations before accepting traffic. A migration failure
 must fail the deployment rather than start against a partially migrated
 schema.
 
-### Frontend service
+The reference service currently uses Render's free instance. It can spin down
+after inactivity and delay a request by 50 seconds or more. This is acceptable
+for an unlisted maintainer validation deployment, not an availability promise.
+Moving to a paid always-on instance is an operator cost decision, not required
+for local or self-hosted use.
 
-- Build context/root directory: `/frontend`.
-- Dockerfile: `/frontend/Dockerfile`.
-- Runtime user: `nextjs` (UID/GID 1001).
+### Frontend: Vercel
+
+- Project root directory: `/frontend` with the Next.js framework preset.
+- The supported hosted runtime is Node `>=24.15.0 <25`; CI, development, and
+  the Docker image remain pinned to Node 24.18.0 for reproducibility.
 - Build variable: `NEXT_PUBLIC_API_BASE` set to the public backend HTTPS
   origin.
 - No provider or database credential belongs in the frontend service.
 
 The frontend and backend domains are operational details. Do not add the
-interactive maintainer deployment to public README, demo, package metadata, or
-release notes while runtime authentication and rate limits are absent.
+interactive maintainer deployment to the public README, demo, package metadata,
+or release notes while runtime authentication and rate limits are absent.
 
-### CI and watch paths
+### CI and deployment triggers
 
-Enable Railway **Wait for CI** on both services. A matching source commit must
-remain waiting until GitHub's complete CI workflow succeeds.
+The protected `main` branch requires the complete GitHub CI workflow. Vercel
+also builds the pull-request preview before merge. Production deployments must
+come from the merge commit on canonical `main`, never from an unreviewed local
+checkout.
 
-Frontend watch path:
-
-```text
-/frontend/**
-```
-
-Backend watch paths:
+Vercel's project root naturally limits frontend builds to `/frontend`. Configure
+Render build filters so backend rebuilds are limited to these paths:
 
 ```text
 /src/**
@@ -270,33 +305,48 @@ Backend watch paths:
 /day80_l1_shadow_observation_report.py
 ```
 
-Documentation-only changes should produce `Skipped — No changes to watched
-files` and leave the active deployment IDs unchanged. CI still runs for every
-pull request and push to `main`.
+CI still runs for every pull request and push to `main`. A provider-side build
+filter is an optimization only; it must never replace protected-branch checks.
 
 ### Deployment verification
 
 The default release smoke is model-free:
 
 1. confirm all six GitHub CI jobs succeeded;
-2. confirm both matching services waited for CI before building;
+2. confirm the Vercel production deployment and Render backend identify the
+   canonical `main` commit;
 3. verify the frontend root returns HTTP 200 and renders without console
    errors;
 4. verify backend `/health` returns HTTP 200;
 5. verify backend `/ready` returns HTTP 200; and
-6. record deployment IDs and timestamps without recording Variables.
+6. send a CORS preflight from the exact frontend origin and require the backend
+   to return that exact `Access-Control-Allow-Origin` value; and
+7. record deployment IDs and timestamps without recording Variables.
 
 A live clean-path chat is optional, not part of the default health smoke. If a
 maintainer intentionally runs one, record its server-generated
 `conversation_id` and exclude it from the canonical L1 cohort report. Never
 create attack or benchmark traffic to increase readiness counts.
 
+### Railway retirement boundary
+
+Railway was the original Day 119–120 release environment. It is no longer a
+runtime dependency: the frontend is built on Vercel, the backend is running on
+Render, and the restored PostgreSQL/L1 data is served by Neon. The old Railway
+database TCP proxy used for the final parity check was removed immediately
+after the check, returning the service to private networking.
+
+Keep the verified encrypted snapshot and recovery key separate even after the
+Railway workspace expires. Do not delete the legacy Railway services until the
+replacement chain, data parity, and restore evidence have all been verified.
+
 ## Rollback and credential response
 
-For a code-only regression, select the last known-good Railway deployment only
-after confirming its image and schema compatibility. Database migrations may
-make application rollback unsafe; inspect the Alembic revisions before
-rolling back an application version.
+For a code-only regression, select the last known-good Vercel or Render
+deployment only after confirming its source commit and schema compatibility.
+Database migrations may make application rollback unsafe; inspect the Alembic
+revisions before rolling back an application version. Provider rollback is not
+a substitute for restoring a separately verified database backup.
 
 If a credential may have been exposed:
 

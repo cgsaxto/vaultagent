@@ -102,7 +102,7 @@ The maintainer's source-release sequence and rollback rules are documented in
 - Do not add production-only test endpoints or client-controlled flags that can
   hide traffic from readiness reporting.
 
-If a controlled Railway release probe is necessary, use the minimum safe
+If a controlled hosted release probe is necessary, use the minimum safe
 request, record its server-generated conversation ID, add it to the canonical
 report exclusion set, and never count it as a natural cohort observation.
 
