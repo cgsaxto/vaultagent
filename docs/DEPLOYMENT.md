@@ -290,8 +290,9 @@ also builds the pull-request preview before merge. Production deployments must
 come from the merge commit on canonical `main`, never from an unreviewed local
 checkout.
 
-Vercel's project root naturally limits frontend builds to `/frontend`. Configure
-Render build filters so backend rebuilds are limited to these paths:
+Set Vercel's project root to `/frontend`. Provider-side path filters are
+recommended to avoid unrelated rebuilds; when Render build filters are
+available, limit backend rebuilds to these paths:
 
 ```text
 /src/**
