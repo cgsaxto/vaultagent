@@ -15,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_MARKDOWN = (
     ROOT / "README.md",
+    ROOT / "README.zh-CN.md",
     ROOT / "SECURITY.md",
     ROOT / "CONTRIBUTING.md",
     ROOT / "docs" / "THREAT_MODEL.md",
@@ -177,6 +178,19 @@ def test_public_release_status_is_current() -> None:
     assert "Vercel frontend, Render Docker backend, and Neon PostgreSQL 17" in changelog
     assert "frontend Node 24 engine range" in changelog
     assert "public, source-only `v0.1.0`" in release
+
+
+def test_bilingual_readme_contract_is_reciprocal_and_security_consistent() -> None:
+    english = (ROOT / "README.md").read_text(encoding="utf-8")
+    simplified_chinese = (ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+
+    assert "[简体中文](README.zh-CN.md)" in english
+    assert "[English](README.md)" in simplified_chinese
+    assert "`v0.1.0` 是首个公开发布的纯源码版本" in simplified_chinese
+    assert "L1 仍仅以影子模式运行" in simplified_chinese
+    assert "不得将其描述为正在保护实时流量" in simplified_chinese
+    assert "不依赖这些服务商" in simplified_chinese
+    assert "繁體中文" not in simplified_chinese
 
 
 def test_github_public_interaction_templates_fail_safe() -> None:

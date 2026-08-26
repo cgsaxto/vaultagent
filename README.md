@@ -1,5 +1,7 @@
 # VaultAgent
 
+**English** | [简体中文](README.zh-CN.md)
+
 [![CI](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml/badge.svg)](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 

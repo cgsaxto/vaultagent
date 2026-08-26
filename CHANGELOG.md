@@ -9,6 +9,12 @@ release.
 
 ## [Unreleased]
 
+### Added
+
+- A complete Simplified Chinese README with reciprocal language navigation,
+  while keeping commands, configuration names, and security terminology aligned
+  with the English source of truth.
+
 ### Changed
 
 - The maintainer reference deployment moved from Railway to a replaceable
