@@ -2,12 +2,14 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml/badge.svg)](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml)
+[![CI](https://github.com/cgsaxto/vaultagent/actions/workflows/ci.yml/badge.svg)](https://github.com/cgsaxto/vaultagent/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 A security-first AI Agent platform. Self-written agent loop (no LangChain / LlamaIndex / LangGraph), defense-in-depth security layers, capability-based tool permissions, human-in-the-loop approval for sensitive actions, and full audit traceability — all running in Docker.
 
 Built as a four-month MVP with a hard $30/month API budget cap. The three-gate architecture, production wiring, cost instrumentation, portable hosted deployment, and measurement-integrity baseline are complete. L1 deliberately remains shadow-only until its pre-committed readiness gates are met — see [Known production gaps](#known-production-gaps).
+
+**Zero-key offline demo (5 min):** Run `./scripts/run_offline_demo.sh` ([docs/DEMO.md](docs/DEMO.md)) to verify the full L1/L2/L3 security gate pipeline, HITL fencing invariants, and frontend security-terminal handling with zero API keys or database required.
 
 **Release status:** `v0.1.0` is the initial public, source-only release. It does
 not publish a hosted demo, package-registry artifact, prebuilt image, or the
@@ -118,9 +120,9 @@ This is the concrete implementation of "the defense must not trust what it is de
 
 **Live evidence boundary.** L1 now supplies production shadow observations but is not an enforcement claim. L2 has live evidence from the Month 2 indirect-injection demo (`inj-031`, see `docs/DAY50_RETRO.md`). L3's Gemini verifier was wired into `/chat` in Day 60 and has production clean/block evidence plus a Day 71 assembled-form benchmark. On the streaming path, a late verdict now terminates the client stream and retracts the displayed turn; this is client-side containment, not a claim that bytes already observed by a modified client or transport recorder can be cryptographically recalled.
 
-### Audit trail: defense decisions are fully reconstructable
+### Audit trail: tamper-evident hash chain & reconstructable defense decisions
 
-Defense decisions are persisted to `audit_log` where applicable and mirrored through structured `structlog` events. The `detection_stage` and server-generated `conversation_id` fields reconstruct the request chain without relying on caller-declared labels. Langfuse adds trace/span visualization when enabled; trace-independent L1/L2/L3 usage logs preserve cost attribution when Langfuse is disabled. Tracing always fails open so an observability outage cannot take down chat.
+Defense decisions are persisted to `audit_log` where applicable and mirrored through structured `structlog` events. Each newly written `audit_log` entry is linked via canonical SHA-256 hash chaining (`chain_seq`, `prev_hash`, `entry_hash` in `src/vaultagent/security/audit_chain.py`, serialized on PostgreSQL with `pg_advisory_xact_lock`, with optional out-of-band HMAC-SHA256) and can be verified offline (`python -m vaultagent.security.audit_chain --file <export.jsonl>`) to detect post-hoc row modification, deletion, or reordering. The `detection_stage` and server-generated `conversation_id` fields reconstruct the request chain without relying on caller-declared labels. Langfuse adds trace/span visualization when enabled; trace-independent L1/L2/L3 usage logs preserve cost attribution when Langfuse is disabled. Tracing always fails open so an observability outage cannot take down chat.
 
 ---
 
@@ -278,7 +280,8 @@ contract and hosted topology are in the
 - [x] **Capability-based permissions** — scope checks gate every tool call before execution
 - [x] **Human-in-the-loop approval** — six-state state machine (`pending → in_progress → approved/failed`, plus `rejected`/`expired`) with a fenced commit before `execute()` so duplicate side effects are structurally impossible; Next.js approval card lets a human approve/reject sensitive tool calls from the UI
 - [x] **Langfuse observability** — when enabled, conversations and LLM/tool/security calls are linked as traces and spans; independent structured usage events preserve attribution when it is disabled, and all tracing remains fail-open
-- [x] **Full audit trail** — every user message, classifier verdict, tool call, and approval decision persisted to Postgres and queryable end-to-end
+- [x] **Full tamper-evident audit trail** — every user message, classifier verdict, tool call, and approval decision persisted to Postgres with SHA-256 hash-chained `audit_log` entries (`chain_seq` / `prev_hash` / `entry_hash`) and an offline forensic verifier (`src/vaultagent/security/audit_chain.py`)
+- [x] **Deterministic PII minimization & zero-width hardening** — checksum-verified structured PII detection/redaction (`src/vaultagent/security/privacy.py`: Luhn+IIN cards, MOD-97 IBANs, mod-23 Spanish DNI/NIE, US SSN, non-doc emails, E.164 phones) and Unicode `Cf` invisible-character stripping in `leak_rules.py`, verified offline on a 76-case corpus (`tests/security/test_privacy_and_evasion_corpus.py`, separate from live LLM benchmarks)
 - [x] **Structured logging** — structlog throughout; SQL parameter echo is disabled by default to keep user/audit content out of production logs
 - [x] **Security benchmark** — `docs/SECURITY_BENCHMARK_M2.md`: per-layer confusion matrices, routing pipeline diagram, known-limitation inventory, open Day 48 vectors
 - [x] **Dockerized** — `docker compose up` brings up backend, db, frontend
@@ -322,12 +325,15 @@ src/vaultagent/
   observability/      # Langfuse tracing wrapper, fail-open _NullTrace
   rag/                # ingest, chunk, embed (Gemini), search over pgvector
   security/
+    audit.py             # content-free scalar-only security audit buffer
+    audit_chain.py       # SHA-256 / HMAC-SHA256 tamper-evident audit chain + CLI verifier
     classifier.py        # L1 — input classifier (DeepSeek)
-    tool_auditor.py       # L2 — tool-output auditor (DeepSeek)
-    output_validator.py   # L3 — Gemini second opinion
-    leak_rules.py         # L3 — deterministic rule layer
-    l3_streaming.py       # L3 — StreamLeakGate for the streaming path
-    permissions.py        # capability/scope definitions
+    tool_auditor.py      # L2 — tool-output auditor (DeepSeek)
+    output_validator.py  # L3 — Gemini second opinion
+    leak_rules.py        # L3 — deterministic rule layer (with Unicode Cf normalization)
+    l3_streaming.py      # L3 — StreamLeakGate for the streaming path
+    privacy.py           # deterministic checksum-verified PII detection & redaction
+    permissions.py       # capability/scope definitions
   tools/              # calculator (AST), retrieve, send_email, read_file, time
 frontend/             # Next.js chat UI + HITL approval card
 tests/

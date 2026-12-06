@@ -94,6 +94,10 @@ class AuditLog(Base):
     )
     actor: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = _created_at()
+    # Tamper-evident SHA-256 hash chain fields (nullable for pre-migration rows)
+    chain_seq: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    prev_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    entry_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
 
 
 class Document(Base):

@@ -3,7 +3,7 @@ name = "vaultagent"
 version = "0.1.0"
 description = "Security-first AI Agent platform with multi-layer prompt injection defense"
 readme = "README.md"
-authors = [{ name = "lduo8438-max" }]
+authors = [{ name = "Chuyi Lei" }]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
@@ -29,9 +29,9 @@ dependencies = [
 vaultagent = "vaultagent.cli:app"
 
 [project.urls]
-Repository = "https://github.com/lduo8438-max/vaultagent"
-Issues = "https://github.com/lduo8438-max/vaultagent/issues"
-Changelog = "https://github.com/lduo8438-max/vaultagent/blob/main/CHANGELOG.md"
+Repository = "https://github.com/cgsaxto/vaultagent"
+Issues = "https://github.com/cgsaxto/vaultagent/issues"
+Changelog = "https://github.com/cgsaxto/vaultagent/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["uv_build>=0.11.16,<0.12.0"]

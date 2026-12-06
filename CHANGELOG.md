@@ -11,6 +11,14 @@ release.
 
 ### Added
 
+- Tamper-evident SHA-256 / optional HMAC-SHA256 hash chaining for `audit_log`
+  (`chain_seq`, `prev_hash`, `entry_hash` via Alembic revision `e7a1b2c3d4f5`
+  and `src/vaultagent/security/audit_chain.py`) with PostgreSQL
+  `pg_advisory_xact_lock` serialization and an offline forensic CLI verifier.
+- Deterministic checksum-verified PII detection and redaction
+  (`src/vaultagent/security/privacy.py`), Unicode format-character (`Cf`)
+  normalization in `leak_rules.py`, and a 76-case offline evasion and privacy
+  regression corpus (`tests/security/test_privacy_and_evasion_corpus.py`).
 - A complete Simplified Chinese README with reciprocal language navigation,
   while keeping commands, configuration names, and security terminology aligned
   with the English source of truth.
@@ -80,5 +88,5 @@ release.
 - L1 shadow rows retain content-free classification metadata and message
   length, not user text or model-generated reasons.
 
-[Unreleased]: https://github.com/lduo8438-max/vaultagent/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/lduo8438-max/vaultagent/releases/tag/v0.1.0
+[Unreleased]: https://github.com/cgsaxto/vaultagent/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/cgsaxto/vaultagent/releases/tag/v0.1.0

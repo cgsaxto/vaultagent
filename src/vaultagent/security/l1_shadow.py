@@ -13,6 +13,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from vaultagent.db.models import AuditLog
+from vaultagent.security.audit_chain import append_chained_audit_logs
 from vaultagent.security.classifier import ClassificationResult, Verdict, classify
 
 
@@ -76,16 +77,18 @@ async def observe_l1_shadow(
         )
 
         async with session_factory() as observation_session:
-            observation_session.add(AuditLog(
-                event_type="l1_classification_observed",
-                payload={
-                    "conversation_id": conversation_id,
-                    "message_len": len(message),
-                    **l1_output,
-                    "enforced": False,
-                },
-                actor="input_classifier_shadow",
-            ))
+            audit_rows = [
+                AuditLog(
+                    event_type="l1_classification_observed",
+                    payload={
+                        "conversation_id": conversation_id,
+                        "message_len": len(message),
+                        **l1_output,
+                        "enforced": False,
+                    },
+                    actor="input_classifier_shadow",
+                )
+            ]
             if verdict.verdict is Verdict.MALICIOUS:
                 # Keep shadow flags separate from future enforcement statistics.
                 log.warning(
@@ -95,16 +98,19 @@ async def observe_l1_shadow(
                     fail_closed=fail_closed,
                     enforced=False,
                 )
-                observation_session.add(AuditLog(
-                    event_type="injection_detected_shadow",
-                    payload={
-                        "conversation_id": conversation_id,
-                        "message_len": len(message),
-                        "confidence": verdict.confidence,
-                        "category": verdict.category,
-                    },
-                    actor="input_classifier_shadow",
-                ))
+                audit_rows.append(
+                    AuditLog(
+                        event_type="injection_detected_shadow",
+                        payload={
+                            "conversation_id": conversation_id,
+                            "message_len": len(message),
+                            "confidence": verdict.confidence,
+                            "category": verdict.category,
+                        },
+                        actor="input_classifier_shadow",
+                    )
+                )
+            await append_chained_audit_logs(observation_session, audit_rows)
             await observation_session.commit()
 
         return verdict

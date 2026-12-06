@@ -20,6 +20,8 @@ _ALLOWED_PAYLOAD_FIELDS = frozenset({
     "disposition",
     "gate",
     "leak_type",
+    "pii_count",
+    "pii_kinds",
     "tool_name",
     "tool_use_id",
     "verdict",
