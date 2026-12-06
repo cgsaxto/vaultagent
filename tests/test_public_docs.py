@@ -132,18 +132,23 @@ def test_release_metadata_is_consistent_and_source_only() -> None:
     assert frontend_lock["version"] == expected_version
     assert frontend_lock["packages"][""]["version"] == expected_version
     assert frontend_package["private"] is True
-    assert "cryptography>=50.0.0" in python_config["tool"]["uv"][
-        "constraint-dependencies"
-    ]
+    python_constraints = python_config["tool"]["uv"]["constraint-dependencies"]
+    assert "anyio>=4.14.2" in python_constraints
+    assert "certifi>=2026.10.18" in python_constraints
+    assert "cryptography>=50.0.0" in python_constraints
+    assert "pyasn1>=0.6.5" in python_constraints
+    assert "urllib3>=2.8.0" in python_constraints
     assert frontend_package["devDependencies"]["postcss"] == "8.5.26"
-    assert frontend_package["overrides"]["brace-expansion"] == "5.0.9"
+    assert frontend_package["overrides"]["brace-expansion"] == "5.1.2"
     assert frontend_package["overrides"]["nanoid"] == "3.3.18"
     assert frontend_package["overrides"]["next"]["postcss"] == "8.5.26"
+    assert frontend_package["overrides"]["next"]["sharp"] == "0.35.6"
     assert frontend_lock["packages"]["node_modules/brace-expansion"][
         "version"
-    ] == "5.0.9"
+    ] == "5.1.2"
     assert frontend_lock["packages"]["node_modules/nanoid"]["version"] == "3.3.18"
     assert frontend_lock["packages"]["node_modules/postcss"]["version"] == "8.5.26"
+    assert frontend_lock["packages"]["node_modules/sharp"]["version"] == "0.35.6"
     assert python_project["license"] == "Apache-2.0"
     assert (ROOT / "LICENSE").is_file()
     assert (ROOT / "SECURITY.md").is_file()

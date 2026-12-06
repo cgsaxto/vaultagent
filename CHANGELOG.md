@@ -39,6 +39,14 @@ release.
   starts, and the absence of automated backup scheduling or an availability
   SLA.
 
+### Security
+
+- Remediated upstream Python and frontend dependency advisories in locked
+  releases (`anyio` 4.14.2, `certifi` 2026.11.20, `pyasn1` 0.6.5, `urllib3`
+  2.8.0; `next` and `@next/eslint-plugin-next` 16.5.0, `vitest` 4.1.12,
+  `eslint` 10.16.0, `typescript-eslint` 8.74.0, `brace-expansion` 5.1.2,
+  `sharp` 0.35.6, and patched transitive npm dependencies).
+
 ## [0.1.0] - 2026-08-09
 
 ### Added
