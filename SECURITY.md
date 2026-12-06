@@ -23,7 +23,7 @@ request, commit, or social post. This repository uses GitHub private
 vulnerability reporting. Use **Security → Advisories → Report a
 vulnerability**, or open:
 
-<https://github.com/lduo8438-max/vaultagent/security/advisories/new>
+<https://github.com/cgsaxto/vaultagent/security/advisories/new>
 
 This is the sole external security-reporting channel. VaultAgent does not
 publish a personal security email address.

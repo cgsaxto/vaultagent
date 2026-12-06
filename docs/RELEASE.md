@@ -14,8 +14,8 @@ be described as enabling L1 protection for live traffic.
 
 ## Roles and repositories
 
-- `lduo8438-max/vaultagent` is the canonical source repository.
-- `lduo8438-max/vaultagent-private-archive` is a private, frozen audit archive.
+- `cgsaxto/vaultagent` (formerly `lduo8438-max/vaultagent`) is the canonical source repository.
+- `cgsaxto/vaultagent-private-archive` (formerly `lduo8438-max/vaultagent-private-archive`) is a private, frozen audit archive.
   It must never be made public and must not be used as a development upstream.
 - The canonical workspace must keep the archive remote's push URL disabled.
 

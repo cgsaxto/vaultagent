@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/lduo8438-max/vaultagent/security/advisories/new
+    url: https://github.com/cgsaxto/vaultagent/security/advisories/new
     about: Use GitHub private vulnerability reporting; never open a public security issue.

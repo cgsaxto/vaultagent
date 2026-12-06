@@ -2,12 +2,14 @@
 
 [English](README.md) | **简体中文**
 
-[![CI](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml/badge.svg)](https://github.com/lduo8438-max/vaultagent/actions/workflows/ci.yml)
+[![CI](https://github.com/cgsaxto/vaultagent/actions/workflows/ci.yml/badge.svg)](https://github.com/cgsaxto/vaultagent/actions/workflows/ci.yml)
 [![许可证](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 一个安全优先的 AI Agent 平台。包含自主编写的 Agent 循环（不使用 LangChain / LlamaIndex / LangGraph）、纵深防御安全层、基于能力的工具权限、敏感操作的人工审批，以及完整的审计可追溯性——全部运行于 Docker 中。
 
 本项目作为一个为期四个月、API 预算硬上限为每月 30 美元的 MVP 构建。三道安全门架构、生产环境接线、成本检测、可迁移的托管部署以及测量完整性基线均已完成。在预先承诺的就绪门槛满足之前，L1 会刻意保持仅影子模式——请参阅[已知生产缺口](#已知生产缺口)。
+
+**零密钥离线演示（5 分钟）：** 运行 `./scripts/run_offline_demo.sh`（[docs/DEMO.md](docs/DEMO.md)），无需 API 密钥或数据库即可确定性验证 L1/L2/L3 安全门管线、HITL 围栏不变量与前端安全终止状态。
 
 **发布状态：** `v0.1.0` 是首个公开发布的纯源码版本。它不发布托管演示、软件包注册表制品、预构建镜像，也不公开维护者控制的托管部署。L1 仍仅以影子模式运行，不得将其描述为正在保护实时流量。
 
@@ -115,9 +117,9 @@ flowchart LR
 
 **实时证据边界。** L1 现在会提供生产环境影子观察，但这并不构成强制防护声明。L2 拥有第二个月间接注入演示的实时证据（`inj-031`，见 `docs/DAY50_RETRO.md`）。L3 的 Gemini 验证器已在 Day 60 接入 `/chat`，并拥有生产环境的放行/阻断证据和 Day 71 组合形式基准。在流式路径中，延迟裁决现在会终止客户端数据流并撤回显示的轮次；这是客户端侧的遏制措施，不代表已被修改的客户端或传输记录器观察到的字节能够被以密码学方式召回。
 
-### 审计轨迹：防御决策可完整重建
+### 审计轨迹：防篡改哈希链与可完整重建的防御决策
 
-在适用情况下，防御决策会持久化到 `audit_log`，并通过结构化 `structlog` 事件进行镜像。`detection_stage` 与服务器生成的 `conversation_id` 字段可以在不依赖调用方声明标签的情况下重建请求链。启用 Langfuse 时，它会提供 trace/span 可视化；禁用 Langfuse 时，独立于追踪系统的 L1/L2/L3 用量日志仍会保留成本归因。追踪功能始终采用故障开放模式，因此可观测性服务中断不会拖垮聊天服务。
+在适用情况下，防御决策会持久化到 `audit_log`，并通过结构化 `structlog` 事件进行镜像。每条新写入的 `audit_log` 记录都会通过规范化 SHA-256 哈希链串联（`chain_seq`、`prev_hash`、`entry_hash`，见 `src/vaultagent/security/audit_chain.py`，在 PostgreSQL 中以 `pg_advisory_xact_lock` 串行化，并支持可选带外 HMAC-SHA256），可通过离线取证验证器（`python -m vaultagent.security.audit_chain --file <export.jsonl>`）检测事后篡改、删除或重排。`detection_stage` 与服务器生成的 `conversation_id` 字段可以在不依赖调用方声明标签的情况下重建请求链。启用 Langfuse 时，它会提供 trace/span 可视化；禁用 Langfuse 时，独立于追踪系统的 L1/L2/L3 用量日志仍会保留成本归因。追踪功能始终采用故障开放模式，因此可观测性服务中断不会拖垮聊天服务。
 
 ---
 
@@ -271,7 +273,8 @@ docker compose exec backend python -m vaultagent.cli /app/docs/sample.md
 - [x] **基于能力的权限**——每次工具调用执行前都必须通过作用域检查
 - [x] **人工审批**——六状态状态机（`pending → in_progress → approved/failed`，另有 `rejected`/`expired`），在 `execute()` 前设置并提交 fence，使重复副作用在结构上不可能发生；Next.js 审批卡片允许人工从界面批准或拒绝敏感工具调用
 - [x] **Langfuse 可观测性**——启用时，会将会话和 LLM/工具/安全调用关联为 trace 和 span；禁用时，独立的结构化用量事件仍保留归因；所有追踪均采用故障开放模式
-- [x] **完整审计轨迹**——每条用户消息、分类器裁决、工具调用与审批决定都会持久化到 Postgres，可端到端查询
+- [x] **防篡改审计轨迹**——每条用户消息、分类器裁决、工具调用与审批决定都会持久化到 Postgres，并为 `audit_log` 写入 SHA-256 哈希链（`chain_seq` / `prev_hash` / `entry_hash`）及离线取证验证器（`src/vaultagent/security/audit_chain.py`）
+- [x] **确定性 PII 最小化与零宽字符加固**——基于校验码的结构化 PII 识别与脱敏（`src/vaultagent/security/privacy.py`：Luhn+IIN 银行卡、MOD-97 IBAN、mod-23 西班牙 DNI/NIE、美国 SSN、非文档邮箱、E.164 电话）与 `leak_rules.py` 的 Unicode `Cf` 不可见字符剥离，在 76 例确定性离线测试集（`tests/security/test_privacy_and_evasion_corpus.py`，与实时 LLM 基准独立核算）上验证
 - [x] **结构化日志**——全局使用 structlog；SQL 参数回显默认关闭，避免用户/审计内容进入生产日志
 - [x] **安全基准**——`docs/SECURITY_BENCHMARK_M2.md`：各层混淆矩阵、路由管线图、已知限制清单、Day 48 开放攻击向量
 - [x] **Docker 化**——`docker compose up` 会启动 backend、db、frontend
@@ -315,12 +318,15 @@ src/vaultagent/
   observability/      # Langfuse 追踪封装器、故障开放的 _NullTrace
   rag/                # 导入、分块、嵌入（Gemini）、基于 pgvector 的搜索
   security/
+    audit.py             # 不含内容的纯标量安全审计缓冲区
+    audit_chain.py       # SHA-256 / HMAC-SHA256 防篡改审计哈希链与离线 CLI 验证器
     classifier.py        # L1——输入分类器（DeepSeek）
-    tool_auditor.py       # L2——工具输出审计器（DeepSeek）
-    output_validator.py   # L3——Gemini 第二意见
-    leak_rules.py         # L3——确定性规则层
-    l3_streaming.py       # L3——流式路径的 StreamLeakGate
-    permissions.py        # 能力/作用域定义
+    tool_auditor.py      # L2——工具输出审计器（DeepSeek）
+    output_validator.py  # L3——Gemini 第二意见
+    leak_rules.py        # L3——确定性规则层（含 Unicode Cf 归一化）
+    l3_streaming.py      # L3——流式路径的 StreamLeakGate
+    privacy.py           # 确定性校验码 PII 检测与脱敏
+    permissions.py       # 能力/作用域定义
   tools/              # calculator（AST）、retrieve、send_email、read_file、time
 frontend/             # Next.js 聊天界面 + HITL 审批卡片
 tests/

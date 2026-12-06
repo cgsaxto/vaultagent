@@ -217,6 +217,45 @@ side-effect fencing; it must not be represented as an integrated mail system.
   reach the unprotected API and obtain an identifier is within the same
   `local-dev` trust domain.
 
+### Audit-log hash chaining (forensic integrity)
+
+- Persisted `audit_log` rows support tamper-evident SHA-256 hash chaining
+  (`chain_seq`, `prev_hash`, `entry_hash` via `src/vaultagent/security/audit_chain.py`
+  and Alembic revision `e7a1b2c3d4f5`), committing to canonicalized JSON over
+  `(chain_version, chain_seq, prev_hash, id, event_type, actor, payload, created_at)`
+  starting from `GENESIS_HASH` (`64` hex zeros).
+- On PostgreSQL, `append_chained_audit_logs` acquires a transaction-scoped
+  advisory lock (`pg_advisory_xact_lock`) before reading the current chain tip
+  so concurrent writers cannot fork sequence numbers.
+- Offline forensic verification (`verify_audit_chain` /
+  `python -m vaultagent.security.audit_chain --file <export.jsonl>`) detects
+  post-hoc field modification, row deletion, sequence gaps, insertion, and
+  reordering, and supports optional out-of-band HMAC-SHA256 verification.
+- **Explicit boundary:** plain SHA-256 chaining detects single-row or partial
+  tampering against a known chain tip, but cannot stop an adversary with full
+  database write privileges from rewriting every subsequent row unless an
+  external append-only checkpoint or out-of-band HMAC key outside the database
+  trust domain is used.
+
+### Privacy and data minimization
+
+- L1/L2/L3 security audit persistence uses the scalar-only allowlist in
+  `SecurityAuditBuffer` (`src/vaultagent/security/audit.py`), blocking prompts,
+  replies, snippets, and provider error bodies from entering `audit_log`.
+- `src/vaultagent/security/privacy.py` provides deterministic, checksum-verified
+  detection and redaction for structured PII: ISO/IEC 7812 payment cards (IIN +
+  Luhn), ISO 13616 IBANs (country length + MOD-97-10), Spanish DNI/NIE (mod-23
+  check letters), SSA-range-checked US SSNs, non-documentation email addresses,
+  and E.164 international phone numbers, emitting only content-free scalar
+  summaries (`pii_count`, `pii_kinds`, and truncated SHA-256 fingerprints).
+- Both `leak_rules.scan_for_leaks` and `privacy.scan_pii` strip Unicode format
+  (`Cf`) invisible characters (ZWSP, ZWNJ, ZWJ, soft hyphen, BOM, bidi controls)
+  before matching so zero-width insertions cannot split structured tokens.
+- **Explicit boundary:** deterministic detectors cover structured identifiers
+  only (verified offline on the 76-case corpus in
+  `tests/security/test_privacy_and_evasion_corpus.py`); they do not claim
+  coverage of unstructured contextual PII or regulatory compliance.
+
 ### Build and deployment
 
 - GitHub CI runs locked backend/frontend tests, dependency audits, full-history

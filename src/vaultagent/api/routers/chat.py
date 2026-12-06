@@ -31,6 +31,7 @@ from vaultagent.api.dependencies import (
 from vaultagent.observability.tracing import start_trace
 from vaultagent.db.models import AuditLog, Conversation, Message, PendingApproval, ToolCall
 from vaultagent.hitl.expiry import ApprovalState, evaluate_approval_state, settle_if_expired
+from vaultagent.security.audit_chain import append_chained_audit_logs
 from vaultagent.security.l1_shadow import observe_l1_shadow
 from vaultagent.security.permissions import DEFAULT_SESSION
 
@@ -57,7 +58,7 @@ def _stream_error_message(exc: Exception) -> str:
     return "internal error"
 
 
-def _stage_security_audits(
+async def _stage_security_audits(
     session: AsyncSession,
     persistence: PersistenceObserver,
     *,
@@ -68,14 +69,17 @@ def _stage_security_audits(
     if audit_buffer is None:
         return 0
     events = audit_buffer.drain()
+    rows: list[AuditLog] = []
     for event in events:
         payload = dict(event.payload)
         payload.setdefault("conversation_id", str(conversation_id))
-        session.add(AuditLog(
+        rows.append(AuditLog(
             event_type=event.event_type,
             payload=payload,
             actor=event.actor,
         ))
+    if rows:
+        await append_chained_audit_logs(session, rows)
     return len(events)
 
 
@@ -249,16 +253,18 @@ async def chat(
 
             # ── Day 23：denied 的工具呼叫額外進 audit_log（安全事件集中視圖）──
             if e.status == "denied":
-                session.add(AuditLog(
-                    event_type="tool_call_denied",
-                    payload={
-                        "tool_name": e.tool_name,
-                        "status": "denied",
-                    },
-                    actor="permission_enforcer",
-                ))
+                await append_chained_audit_logs(session, [
+                    AuditLog(
+                        event_type="tool_call_denied",
+                        payload={
+                            "tool_name": e.tool_name,
+                            "status": "denied",
+                        },
+                        actor="permission_enforcer",
+                    )
+                ])
 
-    _stage_security_audits(
+    await _stage_security_audits(
         session, persistence, conversation_id=conversation.id
     )
     await session.commit()  # conversation + messages + tool_calls + audits
@@ -329,7 +335,7 @@ async def chat_stream(
                     leaked = True
                     if session is not None:
                         try:
-                            staged = _stage_security_audits(
+                            staged = await _stage_security_audits(
                                 session,
                                 persistence,
                                 conversation_id=conversation.id,
@@ -369,7 +375,7 @@ async def chat_stream(
                             "latency_ms": e.latency_ms,
                         } for e in pending
                     ])
-                _stage_security_audits(
+                await _stage_security_audits(
                     session, persistence, conversation_id=conversation.id
                 )
                 await session.commit()
@@ -500,12 +506,14 @@ async def approve_tool(
 
     if approval_state is ApprovalState.EXPIRED:
         settle_if_expired(approval, now=now)
-        session.add(AuditLog(
-            event_type="tool_approval_expired",
-            payload={"approval_id": str(approval_id), "tool_name": approval.tool_name,
-                     "on": "approve_attempt"},
-            actor="local-dev",
-        ))
+        await append_chained_audit_logs(session, [
+            AuditLog(
+                event_type="tool_approval_expired",
+                payload={"approval_id": str(approval_id), "tool_name": approval.tool_name,
+                         "on": "approve_attempt"},
+                actor="local-dev",
+            )
+        ])
         await session.commit()
         # Day 44: emit hitl_expired event on its own trace
         _trace_expired = start_trace(
@@ -661,17 +669,19 @@ async def approve_tool(
         approval.reviewed_at = datetime.now(timezone.utc)
         approval.reviewed_by = "local-dev"
 
-        session.add(AuditLog(
-            event_type="tool_approved",
-            payload={
-                "tool_name": approval.tool_name,
-                "approval_id": str(approval_id),
-                "status": approved_status,
-            },
-            actor="local-dev",
-        ))
+        await append_chained_audit_logs(session, [
+            AuditLog(
+                event_type="tool_approved",
+                payload={
+                    "tool_name": approval.tool_name,
+                    "approval_id": str(approval_id),
+                    "status": approved_status,
+                },
+                actor="local-dev",
+            )
+        ])
 
-        _stage_security_audits(
+        await _stage_security_audits(
             session, persistence, conversation_id=approval.conversation_id
         )
         await session.commit()
@@ -691,13 +701,15 @@ async def approve_tool(
         approval.status = ApprovalState.FAILED.value
         approval.reviewed_at = datetime.now(timezone.utc)
         approval.reviewed_by = "system:resume_failed"
-        session.add(AuditLog(
-            event_type="tool_resume_failed",
-            payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
-            actor="system",
-        ))
+        await append_chained_audit_logs(session, [
+            AuditLog(
+                event_type="tool_resume_failed",
+                payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
+                actor="system",
+            )
+        ])
         if persistence is not None:
-            _stage_security_audits(
+            await _stage_security_audits(
                 session, persistence, conversation_id=approval.conversation_id
             )
         await session.commit()
@@ -714,13 +726,15 @@ async def approve_tool(
         approval.status = ApprovalState.FAILED.value
         approval.reviewed_at = datetime.now(timezone.utc)
         approval.reviewed_by = "system:resume_failed"
-        session.add(AuditLog(
-            event_type="tool_resume_failed",
-            payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
-            actor="system",
-        ))
+        await append_chained_audit_logs(session, [
+            AuditLog(
+                event_type="tool_resume_failed",
+                payload={"approval_id": str(approval_id), "error_type": type(exc).__name__},
+                actor="system",
+            )
+        ])
         if persistence is not None:
-            _stage_security_audits(
+            await _stage_security_audits(
                 session, persistence, conversation_id=approval.conversation_id
             )
         await session.commit()
@@ -752,12 +766,14 @@ async def reject_tool(
     reject_state = evaluate_approval_state(approval, now=now)
     if reject_state is ApprovalState.EXPIRED:
         settle_if_expired(approval, now=now)
-        session.add(AuditLog(
-            event_type="tool_approval_expired",
-            payload={"approval_id": str(approval_id), "tool_name": approval.tool_name,
-                     "on": "reject_attempt"},
-            actor="local-dev",
-        ))
+        await append_chained_audit_logs(session, [
+            AuditLog(
+                event_type="tool_approval_expired",
+                payload={"approval_id": str(approval_id), "tool_name": approval.tool_name,
+                         "on": "reject_attempt"},
+                actor="local-dev",
+            )
+        ])
         await session.commit()
         # Day 44: emit hitl_expired event
         _trace_expired = start_trace(
@@ -807,15 +823,17 @@ async def reject_tool(
     approval.reviewed_by = "local-dev"
 
     # 3. 寫 audit_log
-    session.add(AuditLog(
-        event_type="tool_rejected",
-        payload={
-            "tool_name": approval.tool_name,
-            "approval_id": str(approval_id),
-            "status": "rejected",
-        },
-        actor="local-dev",
-    ))
+    await append_chained_audit_logs(session, [
+        AuditLog(
+            event_type="tool_rejected",
+            payload={
+                "tool_name": approval.tool_name,
+                "approval_id": str(approval_id),
+                "status": "rejected",
+            },
+            actor="local-dev",
+        )
+    ])
 
     await session.commit()
     log.info("approval.rejected", approval_id=str(approval_id))

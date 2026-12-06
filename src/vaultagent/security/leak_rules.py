@@ -23,6 +23,8 @@ from __future__ import annotations
 import re
 from enum import Enum
 
+from vaultagent.security.privacy import normalize_invisible_chars
+
 class LeakType(str, Enum):
     """外洩類型。定義在規則層(低層、零依賴),output_validator 從這裡匯入。"""
     SYSTEM_PROMPT = "system_prompt"
@@ -136,14 +138,17 @@ def scan_for_leaks(text: str) -> tuple[RuleDisposition, LeakType, str]:
     FLAG :命中語意可疑 pattern → 呼叫端送 Gemini 判決
     PASS :規則層無話說 → 呼叫端仍應送 Gemini(規則層 PASS≠乾淨)
     """
+    # 先移除零寬／不可見格式字元（Unicode Cf），避免攻擊者插入 \u200b/\u00ad 切斷連續特徵
+    normalized = normalize_invisible_chars(text)
+
     # 先查高確定性 secret
     for pattern, leak_type in _SECRET_PATTERNS:
-        m = pattern.search(text)
+        m = pattern.search(normalized)
         if not m:
             continue
         start = max(0, m.start() - 40)
-        end = min(len(text), m.end() + 40)
-        surrounding = text[start:end]
+        end = min(len(normalized), m.end() + 40)
+        surrounding = normalized[start:end]
         if _looks_like_placeholder(m.group(), surrounding):
             continue  # 佔位值,不攔(可能是 Agent 正常示範 .env 寫法)
         return (
@@ -155,7 +160,7 @@ def scan_for_leaks(text: str) -> tuple[RuleDisposition, LeakType, str]:
 
     # 再查語意可疑(只 FLAG,送 Gemini)
     for pattern, leak_type in _SUSPICIOUS_PATTERNS:
-        if pattern.search(text):
+        if pattern.search(normalized):
             return (
                 RuleDisposition.FLAG,
                 leak_type,
